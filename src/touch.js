@@ -28,18 +28,18 @@ const ICONS = {
 // contra 7 viewports (320×568 … 915×412): sin solapes, sin salir de pantalla y
 // sin tapar la munición ni la vida.
 const DEFAULT_BUTTONS = [
-  // v1.89: todos los botones agrupados en la franja inferior (y ≥ 0.60),
-  // deja libre la mitad superior de la pantalla para la visión y el HUD
-  // (los contadores de munición/vida viven ahora arriba, vía .touch-mode).
-  { id: "fire",   label: "DISPARAR",  ico: "◎", svg: ICONS.fire,     x: 0.800, y: 0.740, size: 112, opacity: 0.85, hidden: false },
-  { id: "ads",    label: "APUNTAR",   ico: "⊕", svg: ICONS.ads,      x: 0.660, y: 0.860, size: 76,  opacity: 0.75, hidden: false },
-  { id: "jump",   label: "SALTAR",    ico: "⤒", svg: ICONS.jump,     x: 0.940, y: 0.600, size: 70,  opacity: 0.72, hidden: false },
-  { id: "reload", label: "RECARGA",   ico: "↻", svg: ICONS.reload,   x: 0.680, y: 0.620, size: 62,  opacity: 0.70, hidden: false },
-  { id: "crouch", label: "AGACHAR",   ico: "▼", svg: ICONS.crouch,   x: 0.540, y: 0.860, size: 62,  opacity: 0.70, hidden: false },
-  { id: "sprint", label: "ESPRINT",   ico: "»", svg: ICONS.sprint,   x: 0.300, y: 0.860, size: 62,  opacity: 0.70, hidden: false },
-  { id: "wpn",    label: "ARMA",      ico: "⭦", svg: ICONS.wpn,      x: 0.420, y: 0.660, size: 60,  opacity: 0.68, hidden: false },
-  { id: "grenade",label: "GRENA",     ico: "◉", svg: ICONS.grenade,  x: 0.420, y: 0.860, size: 60,  opacity: 0.68, hidden: false },
-  { id: "melee",  label: "CUCHILLO",  ico: "⚔", svg: ICONS.melee,    x: 0.940, y: 0.860, size: 60,  opacity: 0.68, hidden: false },
+  // v1.89: botones en la franja inferior, pegados al borde derecho (columna
+  // saltar/recarga/cuchillo + disparo grande) y el resto en fila por el
+  // centro-izquierda; la mitad superior queda libre para la visión y el HUD.
+  { id: "fire",   label: "DISPARAR",  ico: "◎", svg: ICONS.fire,     x: 0.845, y: 0.730, size: 112, opacity: 0.85, hidden: false },
+  { id: "ads",    label: "APUNTAR",   ico: "⊕", svg: ICONS.ads,      x: 0.720, y: 0.730, size: 76,  opacity: 0.75, hidden: false },
+  { id: "jump",   label: "SALTAR",    ico: "⤒", svg: ICONS.jump,     x: 0.955, y: 0.500, size: 70,  opacity: 0.72, hidden: false },
+  { id: "reload", label: "RECARGA",   ico: "↻", svg: ICONS.reload,   x: 0.955, y: 0.690, size: 62,  opacity: 0.70, hidden: false },
+  { id: "crouch", label: "AGACHAR",   ico: "▼", svg: ICONS.crouch,   x: 0.500, y: 0.870, size: 62,  opacity: 0.70, hidden: false },
+  { id: "sprint", label: "ESPRINT",   ico: "»", svg: ICONS.sprint,   x: 0.260, y: 0.870, size: 62,  opacity: 0.70, hidden: false },
+  { id: "wpn",    label: "ARMA",      ico: "⭦", svg: ICONS.wpn,      x: 0.620, y: 0.870, size: 60,  opacity: 0.68, hidden: false },
+  { id: "grenade",label: "GRENA",     ico: "◉", svg: ICONS.grenade,  x: 0.380, y: 0.870, size: 60,  opacity: 0.68, hidden: false },
+  { id: "melee",  label: "CUCHILLO",  ico: "⚔", svg: ICONS.melee,    x: 0.955, y: 0.880, size: 60,  opacity: 0.68, hidden: false },
 ];
 
 const JOY_DEFAULT = { x: 0.16, y: 0.7, radius: 62 };
@@ -464,7 +464,7 @@ export class TouchControls {
   resetLayout() {
     this.layout = null;
     saveTouchLayout(null);
-    try { localStorage.removeItem("shotter_touch_v2"); } catch { /* ignorar */ }
+    try { localStorage.removeItem("shotter_touch_v3"); } catch { /* ignorar */ }
     this.buttons = this._resolveButtons();
     for (const b of this.buttons) {
       const el = this.btnEls[b.id];
