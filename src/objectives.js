@@ -77,8 +77,9 @@ export class Objectives {
   }
 
   // ---- ciclo de vida ----
-  start(kind, playerPos) {
+  start(kind, playerPos, colliders = []) {
     this.cleanup();
+    this._cols = colliders || [];
     const spot = this._streetPoint(playerPos, 18, 45);
     const pos = spot.p;
     if (kind === "defend") {
@@ -109,9 +110,24 @@ export class Objectives {
     return this.state.enemy ? this.state.enemy.pos : null;
   }
 
+  // distancia del punto al colisionador más cercano (0 si está dentro):
+  // el civil debe tener rodeo libre para que el jugador pueda acercarse
+  // a canalizar el rescate sin que la física lo empuje fuera de 2,2 m
+  _clearance(p) {
+    let m = Infinity;
+    for (const c of this._cols || []) {
+      const dx = Math.max(c.minX - p.x, 0, p.x - c.maxX);
+      const dz = Math.max(c.minZ - p.z, 0, p.z - c.maxZ);
+      const d = Math.hypot(dx, dz);
+      if (d < m) m = d;
+    }
+    return m;
+  }
+
   // un punto de calzada a minD-maxD m del jugador: la avenida horizontal
   // (a lo largo de X) o la vertical (a lo largo de Z), nunca en acera
   _streetPoint(playerPos, minD, maxD) {
+    let best = null;
     for (let tries = 0; tries < 24; tries++) {
       const a = Math.random() * Math.PI * 2;
       const d = minD + Math.random() * (maxD - minD);
@@ -127,8 +143,13 @@ export class Objectives {
         axis = "v";
       }
       const dist = p.distanceTo(playerPos);
-      if (dist >= minD * 0.8 && dist <= maxD) return { p, axis };
+      if (dist < minD * 0.8 || dist > maxD) continue;
+      // rodeo libre: 2,2 m del canal + radio del jugador (0,42) + margen
+      const cl = this._clearance(p);
+      if (cl >= 2.7) return { p, axis };
+      if (!best || cl > best.cl) best = { p, axis, cl };
     }
+    if (best) return { p: best.p, axis: best.axis };
     return { p: new THREE.Vector3(THREE.MathUtils.clamp(playerPos.x + minD, -95, 95), 0, 0), axis: "h" };
   }
 

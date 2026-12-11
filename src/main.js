@@ -764,7 +764,7 @@ function waveCleared() {
 
 // ---------------- objetivos de oleada (v1.83) ----------------
 function startObjective(kind) {
-  const st = objectives.start(kind, player.pos);
+  const st = objectives.start(kind, player.pos, world.colliders);
   if (!st) return;
   const info = OBJ_INFO[kind];
   hud.objShow(info.icon, info.name);
@@ -1679,6 +1679,55 @@ function boot() {
 }
 
 boot();
+
+// ===== PWA + apaisado obligatorio (v1.85) =====
+// En móvil los botones táctiles no caben en vertical: si el dispositivo se
+// pone en vertical se pausa la partida y se muestra un aviso pidiendo girar.
+// Android además admite bloquear la orientación (falla en silencio en iOS).
+const rotateHint = document.getElementById("rotate-hint");
+function checkOrientation() {
+  const show = isMobile && window.innerHeight > window.innerWidth;
+  rotateHint.classList.toggle("hidden", !show);
+  if (show && S.mode === "playing") pauseGame();
+}
+window.addEventListener("resize", checkOrientation);
+window.addEventListener("orientationchange", () => setTimeout(checkOrientation, 250));
+checkOrientation();
+
+if (isMobile && screen.orientation && screen.orientation.lock) {
+  document.addEventListener("touchstart", () => {
+    screen.orientation.lock("landscape").catch(() => {});
+  }, { once: true });
+}
+
+// service worker: deja la app jugable sin conexión (PWA instalable).
+// Ojo: con un grafo de módulos grande el evento load puede dispararse ANTES
+// de que el módulo ejecute, así que si el documento ya está listo se
+// registra al instante en vez de esperar al evento.
+if ("serviceWorker" in navigator) {
+  const regSW = () => { navigator.serviceWorker.register("./sw.js").catch(() => {}); };
+  if (document.readyState === "complete" || document.readyState === "interactive") regSW();
+  else window.addEventListener("load", regSW, { once: true });
+}
+
+// botón «INSTALAR APP»: solo aparece cuando el navegador ofrece
+// beforeinstallprompt (Chrome/Edge/Android); en iOS se instala desde
+// Compartir → Añadir a pantalla de inicio
+let deferredInstall = null;
+const btnInstall = document.getElementById("btn-install");
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstall = e;
+  btnInstall.classList.remove("hidden");
+});
+btnInstall.addEventListener("click", async () => {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  try { await deferredInstall.userChoice; } catch {}
+  deferredInstall = null;
+  btnInstall.classList.add("hidden");
+});
+window.addEventListener("appinstalled", () => btnInstall.classList.add("hidden"));
 
 // API para pruebas automatizadas: solo en local o con ?dev=1, para que en
 // producción no quede una puerta de trucos (god mode, spawn, puntuación)

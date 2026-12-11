@@ -6,11 +6,13 @@ build paso.
 ## Qué se publica
 
 ```
-index.html      la página del juego
-style.css       estilos
-src/            todo el código del juego
-assets/         modelos GLB y texturas que carga el juego
-vendor/         Three.js r170 (incluido a propósito, para jugar offline)
+index.html             la página del juego
+style.css              estilos
+manifest.webmanifest   manifiesto PWA (instalable, apaisado)
+sw.js                  service worker de la caché offline
+src/                   todo el código del juego
+assets/                modelos GLB, texturas e iconos PWA
+vendor/                Three.js r170 (incluido a propósito, para jugar offline)
 LICENSE
 README.md
 ```
@@ -28,14 +30,17 @@ README.md
 Una forma sencilla de montar la carpeta de publicación:
 
 ```sh
-rsync -a --delete index.html style.css LICENSE README.md src assets vendor \
-    /ruta/servidor/shotter/
+rsync -a --delete index.html style.css manifest.webmanifest sw.js \
+    LICENSE README.md src assets vendor /ruta/servidor/shotter/
 ```
 
 ## Notas de producción
 
 - **HTTPS recomendado**: el pointer lock y some APIs del navegador exigen
-  contexto seguro (localhost cuenta como seguro).
+  contexto seguro (localhost cuenta como seguro). Además la **PWA instalable y
+  el service worker solo funcionan sobre HTTPS** (o localhost).
+- Al desplegar una versión nueva, **sube la constante `CACHE` de `sw.js`**
+  (`shotter-vXXX`) para que los clientes purguen la caché vieja.
 - La CSP de `index.html` permite solo lo propio (`'self'` + data:/blob: para
   texturas). Si añades un recurso externo, la página lo bloqueará a propósito.
 - El importmap de three es un script inline y la CSP lo autoriza por hash.

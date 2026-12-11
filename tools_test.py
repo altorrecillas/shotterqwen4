@@ -356,6 +356,15 @@ def run_desktop(browser, url, shots):
     fol = False
     t0 = time.time()
     while time.time() - t0 < 60:   # render por software lento: el canal va en tiempo de juego
+        # ancla al jugador junto al civil en cada sondeo: el canal exige
+        # estar a <2,2 m 2,5 s y un spawn aleatorio puede caer contra un
+        # colisionador que empuje al jugador fuera del radio
+        page.evaluate("""(() => {
+          const S = window.__SHOTTER__, o = S.objectives;
+          if (!o.state || o.state.phase !== "channel") return;
+          const c = o.civ.group.position;
+          S.player.pos.set(c.x + 1, 0, c.z + 1); S.player.vel.set(0, 0, 0);
+        })()""")
         fol = page.evaluate("__SHOTTER__.objectives.state && __SHOTTER__.objectives.state.phase === 'follow'")
         if fol:
             break
@@ -1026,6 +1035,27 @@ def run_mobile(browser, url, shots):
     page.wait_for_timeout(500)
     left3 = page.evaluate("document.getElementById('tb-fire').getBoundingClientRect().x")
     check("layout persiste tras recargar", abs(left3 - left2) < 3, f"Δ={left3-left2:.1f}px")
+
+    # --- PWA + apaisado obligatorio (v1.85) ---
+    mf = page.evaluate("fetch('./manifest.webmanifest').then(r => r.json())")
+    check("manifiesto PWA en apaisado",
+          mf.get("orientation") == "landscape"
+          and mf.get("display") in ("fullscreen", "standalone")
+          and len(mf.get("icons", [])) >= 3,
+          json.dumps({k: mf.get(k) for k in ("orientation", "display")}))
+    sw_ok = False
+    for _ in range(12):
+        sw_ok = page.evaluate("navigator.serviceWorker.getRegistration().then(r => !!r)")
+        if sw_ok:
+            break
+        page.wait_for_timeout(300)
+    check("service worker registrado", sw_ok)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.wait_for_timeout(500)
+    check("aviso de girar en vertical", page.is_visible("#rotate-hint"))
+    page.set_viewport_size({"width": 844, "height": 390})
+    page.wait_for_timeout(500)
+    check("aviso oculto en apaisado", not page.is_visible("#rotate-hint"))
 
     check("sin pageerrors en móvil", not [e for e in errs if e[0] == "pageerror"], json.dumps(errs[:6], ensure_ascii=False))
     ctx.close()

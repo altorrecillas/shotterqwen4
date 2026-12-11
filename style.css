@@ -511,3 +511,18 @@ body.editing-touch .tbtn { border-style: dashed; }
   #title, #title-sm { font-size: clamp(20px, 8vh, 44px); }
   #subtitle { margin: 4px 0 18px; }
 }
+/* ===== aviso de orientación en móvil (v1.85) ===== */
+#rotate-hint {
+  position: fixed; inset: 0; z-index: 300;
+  background: #0a0e12;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 16px; text-align: center; padding: 24px;
+}
+.rotate-phone { font-size: 72px; animation: rotate-phone 1.8s ease-in-out infinite; }
+@keyframes rotate-phone {
+  0%, 18%   { transform: rotate(0deg); }
+  50%, 78%  { transform: rotate(90deg); }
+  100%      { transform: rotate(90deg); }
+}
+.rotate-text { font-size: 22px; letter-spacing: .14em; color: #e8eef2; font-weight: 700; }
+.rotate-sub { font-size: 13px; letter-spacing: .08em; color: #8fa3b0; }

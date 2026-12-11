@@ -131,6 +131,13 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - Indicador de **dirección de daño**, FOV dinámico al esprintar, roll al strafear, respiración del arma.
 
 ### Móvil
+- **Apaisado obligatorio (v1.85)**: en vertical la partida se pausa y aparece un aviso
+  animado pidiendo girar el dispositivo (en Android se intenta además bloquear la
+  orientación con la Screen Orientation API).
+- **PWA instalable (v1.85)**: `manifest.webmanifest` con iconos (incluido maskable) y
+  service worker que precachea el shell y rellena la caché al vuelo — tras una primera
+  partida el juego va **sin conexión**. Botón ⬇ INSTALAR en el menú cuando el navegador
+  ofrece `beforeinstallprompt`; en iOS, Compartir → Añadir a pantalla de inicio.
 - Joystick (fijo o dinámico) + zona de mirada + 9 botones: DISPARAR, APUNTAR, SALTAR, RECARGA,
   AGACHAR, ESPRINT, ARMA, GRENA, CUCHILLO.
 - **Editor de controles completo**: arrastra cada botón, cambia tamaño y opacidad, ocúltalos.
@@ -253,11 +260,12 @@ El layout se guarda en `localStorage` y sobrevive recargas.
 
 ## Pruebas
 
-`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **103 verificaciones**:
+`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **107 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
 puntuación, **objetivos de oleada (defensa, blanco, rescate)**, **carrera (XP y rango)**, daño,
 pausa, game over, ajustes, calidad, y en móvil emulado: los 9 botones, joystick, mirada por
-arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
+arrastre, editor de layout, persistencia, **manifiesto PWA, service worker y aviso de
+orientación**. CI en GitHub Actions incluida.
 
 ```sh
 pip install playwright && python -m playwright install chromium
@@ -265,7 +273,7 @@ python -m http.server 8877 &
 python tools_test.py
 ```
 
-Estado: **103/103 en verde**, 0 errores de consola.
+Estado: **107/107 en verde**, 0 errores de consola.
 
 ## Estructura
 
