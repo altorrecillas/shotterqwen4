@@ -1654,18 +1654,24 @@ export function createWorld(scene, quality) {
     fog: false,
   });
   const lampConeGeo = new THREE.ConeGeometry(2.6, 5.4, 20, 1, true);
+  // v1.90: poste + brazo comparten lampMat → se hornean en UNA geometría
+  // compartida por todas las farolas: un draw call menos por farola tanto
+  // en el pase principal como en el de sombras (~30-40 farolas).
+  const _poleGeo = new THREE.CylinderGeometry(0.07, 0.1, 5.6, 8);
+  _poleGeo.translate(0, 2.8, 0);
+  const _armGeo = new THREE.CylinderGeometry(0.05, 0.05, 1.6, 6);
+  _armGeo.rotateZ(Math.PI / 2 - 0.35);
+  _armGeo.translate(0.7, 5.5, 0);
+  const lampPostGeo = mergeGeometries([_poleGeo, _armGeo], false);
+  _poleGeo.dispose();
+  _armGeo.dispose();
   function lamp(x, z, rotY) {
     const g = new THREE.Group();
     // farola derribable: el grupo gira al caerse → no congelar su matriz
     g.userData.dyn = true;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 5.6, 8), lampMat);
-    pole.position.y = 2.8;
+    const pole = new THREE.Mesh(lampPostGeo, lampMat);
     pole.castShadow = S;
     g.add(pole);
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.6, 6), lampMat);
-    arm.rotation.z = Math.PI / 2 - 0.35;
-    arm.position.set(0.7, 5.5, 0);
-    g.add(arm);
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.3), lampHeadMat);
     head.position.set(1.35, 5.72, 0);
     head.castShadow = S;
