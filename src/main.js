@@ -1301,6 +1301,10 @@ function applyQuality() {
 // solo tiene sentido en dispositivos táctiles: en escritorio el botón se
 // ocultaba al arrancar (antes aparecía en AJUSTES y pintaba los botones táctiles)
 if (!isTouchDevice() && !isMobile) $("btn-edit-controls").style.display = "none";
+// v1.89: en táctil el HUD numérico (munición, vida, granadas) sube a la
+// franja superior y se compacta — la mitad inferior queda solo para los
+// botones táctiles (ver .touch-mode en style.css).
+if (isTouchDevice() || isMobile) document.body.classList.add("touch-mode");
 $("btn-edit-controls").addEventListener("click", () => {
   sfx.click();
   // recordar de dónde se entró: al guardar, una entrada desde la pausa vuelve

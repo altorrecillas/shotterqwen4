@@ -3,7 +3,9 @@
 // Súbelo en cada tanda de cambios.
 export const VERSION = "1.88";
 const LS_KEY = "shotter_settings_v1";
-const LS_TOUCH = "shotter_touch_v1";
+// v1.89: se sube a v2 porque cambian las posiciones por defecto de los
+// botones táctiles (franja inferior); los layouts viejos se descartan.
+const LS_TOUCH = "shotter_touch_v2";
 
 export const isMobile = (() => {
   const ua = navigator.userAgent || "";

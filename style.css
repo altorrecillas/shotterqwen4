@@ -395,6 +395,40 @@ body {
 #gameover-stats { text-align: center; margin: 10px 0 20px; font-size: 16px; line-height: 1.9; color: #c3d2dd; }
 #gameover-stats b { color: #ffd766; font-size: 22px; }
 
+/* ===== HUD táctil (v1.89): contadores arriba y compactos =====
+   En móvil los botones táctiles ocupan la franja inferior, así que vida,
+   munición y granadas suben a las esquinas superiores (a la derecha del
+   radar y bajo la puntuación) con tipografía reducida. El escritorio
+   conserva el layout clásico de FPS (munición abajo a la derecha). */
+body.touch-mode #hud-bottom {
+  top: calc(8px + env(safe-area-inset-top)); bottom: auto;
+  align-items: flex-start;
+  /* el radar ocupa la esquina superior izquierda: la vida va a su derecha */
+  padding: 0 calc(14px + env(safe-area-inset-right)) 0 calc(118px + env(safe-area-inset-left));
+}
+body.touch-mode #health-bar { width: 96px; height: 8px; }
+body.touch-mode #armor-bar { width: 96px; height: 4px; }
+/* el radar también se compacta en táctil (en apaisado el media-query de
+   700 px no dispara) para dejar sitio a la vida a su derecha */
+body.touch-mode #radar-wrap { width: 96px; height: 96px; }
+body.touch-mode #health-icon { font-size: 15px; }
+body.touch-mode #health-num { font-size: 13px; min-width: 28px; }
+body.touch-mode #ammo-num { font-size: 24px; }
+body.touch-mode #ammo-reserve { font-size: 12px; }
+body.touch-mode #weapon-name { font-size: 9px; margin-top: 1px; }
+/* el aviso de recarga colgaba sobre la munición (fuera de pantalla al
+   estar arriba): ahora asoma por debajo del número */
+body.touch-mode #reload-hint { top: auto; bottom: -18px; font-size: 10px; }
+body.touch-mode #grenade-count {
+  top: calc(58px + env(safe-area-inset-top)); bottom: auto;
+  right: calc(14px + env(safe-area-inset-right)); font-size: 12px;
+}
+/* el killfeed y la brújula compiten por la franja libre: el feed baja
+   por debajo del contador de granadas y la brújula se oculta (los
+   botones táctiles ya viven abajo) */
+body.touch-mode #killfeed { top: calc(88px + env(safe-area-inset-top)); }
+body.touch-mode #compass { display: none; }
+
 /* ---------- Controles táctiles ---------- */
 /* Estética tipo CODM/PUBG Mobile: círculos de vidrio esmerilado con luz
    superior y sombra inferior (profundidad), icono SVG nítido y feedback de
