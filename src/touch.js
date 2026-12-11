@@ -267,18 +267,39 @@ export class TouchControls {
     // ---- Botones ----
     const bind = (id) => {
       const el = this.btnEls[id];
+      // slide-to-aim (solo disparo, estilo PUBG): arrastrar el dedo mientras
+      // se mantém pulsado mueve la mira — el botón captura el puntero, así
+      // que los pointermove llegan aquí aunque el dedo salga del botón
+      let aimPointer = null, lastAim = null;
       const down = (e) => {
         if (!this.enabled || this.editing) return;
         e.preventDefault(); e.stopPropagation();
         el.setPointerCapture?.(e.pointerId);
         el.classList.add("active");
         this._press(id, true);
+        if (id === "fire") {
+          aimPointer = e.pointerId;
+          lastAim = { x: e.clientX, y: e.clientY };
+        }
+      };
+      const move = (e) => {
+        if (aimPointer === null || e.pointerId !== aimPointer) return;
+        const dx = e.clientX - lastAim.x;
+        const dy = e.clientY - lastAim.y;
+        lastAim = { x: e.clientX, y: e.clientY };
+        if (!this.enabled) return; // en pausa el delta se descarta, ancla fresca
+        this.input.lookDX += dx;
+        this.input.lookDY += dy;
       };
       const up = (e) => {
+        if (aimPointer !== null && (!e.pointerId || e.pointerId === aimPointer)) {
+          aimPointer = null; lastAim = null;
+        }
         el.classList.remove("active");
         this._press(id, false);
       };
       el.addEventListener("pointerdown", down);
+      el.addEventListener("pointermove", move);
       el.addEventListener("pointerup", up);
       el.addEventListener("pointercancel", up);
       el.addEventListener("lostpointercapture", up);
