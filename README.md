@@ -115,6 +115,12 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - **Escenario de combate**: vallas de hormigón jersey, nidos de sacos, vallas de malla con
   pulgueras y palets como cobertura real (con colisión), más basura callejera — contenedores,
   bolsas, cartones y papeles — pegada a las aceras.
+- **Props del barrio en Blender (v1.84)**: seis modelos GLB headless con textura y tinte
+  horneados — **puesto de mercado** con toldo a rayas, fruta y saco de patatas, **contenedor
+  de basura** con tapa entornada y ruedas, **caja de military** con listones y estencil,
+  **aire acondicionado de ventana** orientado a la fachada, **barril** con aros y tapones y
+  **contenedor marítimo** corrugado con barras de cierre — que sustituyen a la geometría
+  procedural en aceras, azoteas y avenidas (todos con colisión y apuntables por disparos).
 - Post-procesado: bloom, MSAA 4×, SMAA y **gradado cinematográfico** (viñeta + grano + split-toning).
 - Polvo ambiental, polvo al esprintar, humo de disparo, trazadoras, decals, hitmarkers.
 - **HUD táctico**: radar que **rota con el jugador y atenúa a los enemigos tras muros**
@@ -206,14 +212,19 @@ Perfiles *automática / baja / media / alta / extrema* (sombras 1–4K, bloom, M
 
 ## Modelos 3D (Blender)
 
-Los GLB de `assets/` se generan con un script headless de Blender 4.3:
+Los GLB de `assets/` se generan con un script headless de Blender 5.x:
 
 ```sh
 blender --background --python tools_blender_models.py
+# solo los props del barrio (v1.84):
+SHOTTER_ONLY=stall,dumpster,crate,ac,barrel,container \
+  blender --background --python tools_blender_models.py
 ```
 
-Genera `rifle.glb`, `shotgun.glb`, `grenade.glb`, `ammo.glb`, `medkit.glb` y `soldier.glb`
-(convención: metros, cañón hacia −Z, +Y arriba). El juego los carga con `GLTFLoader`
+Genera `rifle.glb`, `shotgun.glb`, `grenade.glb`, `ammo.glb`, `medkit.glb`, `soldier.glb`
+y los props del barrio `stall.glb`, `dumpster.glb`, `crate.glb`, `ac.glb`, `barrel.glb` y
+`container.glb` (convención: metros, cañón hacia −Z, +Y arriba; los props llevan textura
+procedural de óxido/madera/lona horneada en el GLB). El juego los carga con `GLTFLoader`
 (`src/models.js`) y **si un GLB falta cae a geometría procedural** sin errores.
 `tools_modelview.html?m=<nombre>&a=<ángulo>` sirve de visor para comprobación visual.
 

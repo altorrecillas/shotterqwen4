@@ -8,7 +8,7 @@ for p in (os.path.expanduser("~/.local/lib/python3.13/site-packages"),
     if os.path.isdir(p) and p not in sys.path:
         sys.path.insert(0, p)
 from math import radians, sin, cos
-from mathutils import Vector
+from mathutils import Vector, Matrix
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,6 +48,37 @@ def mat(name, color, metallic=0.0, roughness=0.5, alpha=1.0, tex=None):
                 m.blend_method = "BLEND"
             except Exception:
                 pass
+    return m
+
+def matp(name, color, metallic=0.0, roughness=0.5, tex=None):
+    """Material de prop con tinte real: el color MULTIPLICA la textura mediante
+    un nodo Mix (patrón que el exportador glTF traduce a baseColorFactor +
+    baseColorTexture, verificado empíricamente). La ropa del soldado no puede
+    usarlo: el juego tiñe "cloth" en runtime y necesita el factor en blanco."""
+    m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf.inputs["Metallic"].default_value = metallic
+    bsdf.inputs["Roughness"].default_value = roughness
+    if tex is None:
+        bsdf.inputs["Base Color"].default_value = (*color, 1.0)
+        return m
+    def sock(node, ident):
+        for s in node.inputs:
+            if s.identifier == ident:
+                return s
+        raise KeyError(ident)
+    mix = nt.nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.blend_type = "MULTIPLY"
+    sock(mix, "Factor_Float").default_value = 1.0
+    sock(mix, "A_Color").default_value = (*color, 1.0)
+    node = nt.nodes.new("ShaderNodeTexImage")
+    node.image = tex
+    nt.links.new(node.outputs["Color"], sock(mix, "B_Color"))
+    out = next(s for s in mix.outputs if s.identifier == "Result_Color")
+    nt.links.new(out, bsdf.inputs["Base Color"])
     return m
 
 MATS = {
@@ -187,6 +218,28 @@ def export_glb(objs, filename):
     path = os.path.join(OUT_DIR, filename)
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB",
                               use_selection=True, export_apply=True, export_yup=True)
+    print("export", filename, os.path.getsize(path), "bytes")
+
+def export_prop(objs, filename):
+    """Exporta un prop del barrio. Los props se construyen con +Y arriba
+    (la convención del juego): horneo la matriz de mundo (rotaciones de
+    creación incluidas) en la geometría, giro +90° en X para que la altura
+    quede en +Z de Blender y el exportador yup la deje en +Y (arriba en el
+    juego), y exporto con el nodo sin rotar. Así la orientación queda
+    determinista y verificable en el GLB."""
+    bpy.context.view_layer.update()
+    for o in objs:
+        o.data.transform(o.matrix_world)
+        o.matrix_world.identity()
+        o.data.transform(Matrix.Rotation(radians(90), 4, "X"))
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    path = os.path.join(OUT_DIR, filename)
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB",
+                              use_selection=True, export_apply=True,
+                              export_yup=True)
     print("export", filename, os.path.getsize(path), "bytes")
 
 def preview(name, objs, dist=1.1, angle=35):
@@ -594,7 +647,7 @@ def build_lmg():
 
 def main():
     clear_scene()
-    preview = os.environ.get("SHOTTER_MODEL_PREVIEW") == "1"
+    do_preview = os.environ.get("SHOTTER_MODEL_PREVIEW") == "1"
     specs = [
         ("rifle", build_rifle, "rifle.glb"),
         ("shotgun", build_shotgun, "shotgun.glb"),
@@ -606,12 +659,27 @@ def main():
         ("medkit", build_medkit, "medkit.glb"),
         ("armor", build_armor, "armor.glb"),
         ("soldier", build_soldier, "soldier.glb"),
+        # props del barrio (v1.84)
+        ("stall", build_stall, "stall.glb"),
+        ("dumpster", build_dumpster, "dumpster.glb"),
+        ("crate", build_crate, "crate.glb"),
+        ("ac", build_ac, "ac.glb"),
+        ("barrel", build_barrel, "barrel.glb"),
+        ("container", build_container, "container.glb"),
     ]
+    # SHOTTER_ONLY=stall,crate regenera únicamente esos GLB (el resto queda intacto)
+    only = [s for s in os.environ.get("SHOTTER_ONLY", "").split(",") if s]
+    props = {"stall", "dumpster", "crate", "ac", "barrel", "container"}
     for name, builder, glb in specs:
+        if only and name not in only:
+            continue
         clear_scene()
         objs = builder()
-        export_glb(objs, glb)
-        if preview:
+        if name in props:
+            export_prop(objs, glb)
+        else:
+            export_glb(objs, glb)
+        if do_preview:
             preview(name, objs)
 
 
@@ -916,6 +984,295 @@ def build_soldier():
     for p in arms + legs:
         parent_keep(p, root)
     return [root]
+
+
+# ------------------------------------------------------- props del barrio (v1.84)
+# Modelados con el mismo estándar que las armas: bisel en cantos vivos,
+# cilindros segmentados y texturas procedurales numpy empaquetadas en el GLB.
+# Convención como el soldado: Y arriba, origen al centro del pie, frente a -Z.
+
+_TEXC = {}
+
+def get_tex(name, size, fn):
+    """Textura procedural con caché (varios props comparten la misma imagen)."""
+    if name not in _TEXC:
+        _TEXC[name] = tex_image(name, size, fn)
+    return _TEXC[name]
+
+def _rust_tex(X, Y):
+    """Lata pintada: grano fino, manchas y chorreones de óxido verticales
+    (más fuertes arriba). Base casi blanca: la tiñe el material y el óxido
+    sale como mancha cálida oscura al multiplicar."""
+    n = X.shape[0]
+    grain = np.random.random(X.shape)
+    blotch = _tile_noise(n, 10)
+    # chorreones verticales: ruido que varía en X y es constante en Y,
+    # tileado exacto (k divide a n) y más fuerte hacia arriba
+    k = max(2, min(d for d in range(2, 25) if n % d == 0))
+    streak = np.kron(np.random.random((1, k)), np.ones((1, n // k)))
+    streak = np.broadcast_to(streak, X.shape) * (0.30 + 0.70 * Y ** 1.2)
+    mask = np.clip(0.55 * blotch + 0.75 * streak - 0.72, 0, 1) * 2.2
+    base = 0.90 + 0.08 * (grain - 0.5)
+    r = base * (1 - mask) + (0.30 + 0.10 * grain) * mask
+    g = base * (1 - mask) + (0.16 + 0.06 * grain) * mask
+    b = base * 0.98 * (1 - mask) + (0.08 + 0.04 * grain) * mask
+    return np.dstack([r, g, b])
+
+def _plank_tex(X, Y):
+    """Tablón de madera: bandas horizontales con veta, tono por tablón y
+    junta oscura en el canto. Color ya teñido (el material va en blanco)."""
+    bands = 5
+    bid = np.floor(Y * bands).astype(int) % bands
+    tone = 0.80 + 0.20 * ((bid * 7919) % 13) / 13.0
+    fy = (Y * bands) % 1.0
+    gap = np.clip((np.minimum(fy, 1 - fy) - 0.03) * 50, 0, 1)
+    grain = 0.5 + 0.5 * np.sin(X * 2 * math.pi * 26 + bid * 2.1
+                              + 3 * np.sin(X * 2 * math.pi * 3))
+    v = tone * (0.86 + 0.14 * grain) * (0.5 + 0.5 * gap)
+    return np.dstack([v, v * 0.72, v * 0.46])
+
+def _stripe_tex(X, Y):
+    """Lona a rayas del toldo: rayas granate/crema + trama fina + suciedad."""
+    n = X.shape[0]
+    s = (np.floor(X * 8) % 2).astype(bool)
+    weave = 0.5 + 0.5 * np.sin(X * 2 * math.pi * 160) * np.sin(Y * 2 * math.pi * 160)
+    grain = np.random.random(X.shape)
+    v = 0.90 + 0.06 * (weave - 0.5) + 0.06 * (grain - 0.5)
+    blotch = _tile_noise(n, 8)
+    v -= np.clip(blotch - 0.75, 0, 1) * 0.25
+    r = np.where(s, 0.74, 0.93) * v
+    g = np.where(s, 0.19, 0.87) * v
+    b = np.where(s, 0.13, 0.76) * v
+    return np.dstack([r, g, b])
+
+def _panel_tex(X, Y):
+    """Chapa pintada: grano, manchas de suciedad y algún arañazo claro
+    (metal al descubierto bajo la pintura)."""
+    n = X.shape[0]
+    grain = np.random.random(X.shape)
+    blotch = _tile_noise(n, 12)
+    v = 0.92 + 0.05 * (grain - 0.5) - np.clip(blotch - 0.72, 0, 1) * 0.30
+    sc = np.abs(np.sin(X * 2 * math.pi * 2.0 + 6 * _tile_noise(n, 6)))
+    v += np.clip((sc - 0.985) * 40, 0, 1) * 0.25
+    return np.dstack([v, v, v * 0.99])
+
+def build_stall():
+    """Puesto de mercado: mostrador de tablas, toldo a rayas sobre postes,
+    cajas de fruta, sacos y bombilla colgante."""
+    PLANK = get_tex("plank", 256, _plank_tex)
+    STRIPE = get_tex("stripe", 256, _stripe_tex)
+    RUST = get_tex("rust", 256, _rust_tex)
+    WOOD = matp("propwood", (1, 1, 1), 0.0, 0.72, tex=PLANK)
+    WOOD2 = matp("propwood2", (0.86, 0.80, 0.72), 0.0, 0.78, tex=PLANK)
+    CANVAS = matp("propcanvas", (1, 1, 1), 0.0, 0.85, tex=STRIPE)
+    MET = matp("propmet", (0.30, 0.31, 0.33), 0.70, 0.45, tex=RUST)
+    SACK = matp("propsack", (0.62, 0.55, 0.42), 0.0, 0.95, tex=RUST)
+    BULB = matp("propbulb", (1.0, 0.85, 0.55), 0.0, 0.30)
+    try:
+        bsdf = BULB.node_tree.nodes.get("Principled BSDF")
+        bsdf.inputs["Emission Color"].default_value = (1.0, 0.72, 0.38, 1.0)
+        bsdf.inputs["Emission Strength"].default_value = 3.0
+    except Exception:
+        pass
+    FRUITS = [matp("fruitO", (0.85, 0.38, 0.08), 0.0, 0.55),
+              matp("fruitA", (0.58, 0.10, 0.08), 0.0, 0.50),
+              matp("fruitL", (0.85, 0.72, 0.12), 0.0, 0.55)]
+    P = []
+    # mostrador: tabla superior en 3 listones, frontal, patas y travesaño
+    for i in range(3):
+        P.append(box(f"stop{i}", (2.6, 0.05, 0.30), (0, 0.90, -0.32 + i * 0.32), WOOD, bevel=0.008))
+    P.append(box("sfront", (2.6, 0.62, 0.04), (0, 0.56, -0.47), WOOD2, bevel=0.008))
+    P.append(box("sshelf", (2.4, 0.04, 0.70), (0, 0.24, 0), WOOD2, bevel=0.006))
+    P.append(box("sbar", (2.4, 0.06, 0.06), (0, 0.30, -0.40), WOOD, bevel=0.006))
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            P.append(box(f"leg{sx}_{sz}", (0.08, 0.90, 0.08),
+                         (sx * 1.24, 0.45, sz * 0.40), WOOD, bevel=0.008))
+    # postes traseros + travesaño + diagonales
+    for sx in (-1, 1):
+        P.append(cyl(f"pole{sx}", 0.035, 2.30, (sx * 1.38, 1.15, 0.42), MET, verts=10, rot=(radians(-90), 0, 0)))
+        P.append(box(f"brace{sx}", (0.04, 0.62, 0.04), (sx * 1.38, 1.92, 0.16),
+                     MET, rot=(radians(45), 0, 0), bevel=0))
+    P.append(cyl("crossbar", 0.030, 2.80, (0, 2.28, 0.42), MET,
+                 rot=(0, radians(90), 0), verts=10))
+    # toldo inclinado + rollo frontal + flecos
+    P.append(box("awning", (3.0, 0.045, 1.45), (0, 2.14, -0.12), CANVAS,
+                 rot=(radians(-11), 0, 0), bevel=0))
+    P.append(cyl("rollbar", 0.035, 3.0, (0, 2.00, -0.83), CANVAS,
+                 rot=(0, radians(90), 0), verts=10, bevel=0))
+    for i in range(9):
+        P.append(box(f"fringe{i}", (0.30, 0.13, 0.015), (-1.28 + i * 0.32, 1.92, -0.84),
+                     CANVAS, bevel=0))
+    # bombilla colgante del travesaño
+    P.append(cyl("wire", 0.008, 0.24, (0.55, 2.15, 0.42), MATS["black"], verts=6, bevel=0, rot=(radians(-90), 0, 0)))
+    P.append(sphere("bulb", 0.045, (0.55, 2.00, 0.42), BULB))
+    # cajas de fruta sobre el mostrador (una variedad por caja)
+    for ci, cx in enumerate((-0.82, 0.0, 0.82)):
+        P.append(box(f"fcrate{ci}", (0.66, 0.20, 0.48), (cx, 1.02, -0.05), WOOD2, bevel=0.008))
+        fm = FRUITS[ci]
+        for i in range(6):
+            P.append(sphere(f"f{ci}_{i}", 0.075,
+                            (cx - 0.19 + (i % 3) * 0.19, 1.15 + 0.02 * (i // 3),
+                             -0.16 + (i // 3) * 0.20), fm))
+    # sacos bajo el estante
+    P.append(sphere("sack1", 0.27, (-0.70, 0.40, 0.05), SACK, scale=(1.35, 0.85, 1.0)))
+    P.append(sphere("sack2", 0.24, (0.78, 0.37, 0.0), SACK, scale=(1.3, 0.8, 1.05)))
+    return [join(P, "stallmesh")]
+
+def build_dumpster():
+    """Contenedor de basura: cuerpo biselado con costillas, tapa entornada
+    con manija, rieles, ruedas con cubre y patín trasero."""
+    RUST = get_tex("rust", 256, _rust_tex)
+    BODY = matp("propdump", (0.15, 0.30, 0.20), 0.35, 0.60, tex=RUST)
+    LID = matp("proplid", (0.11, 0.22, 0.15), 0.15, 0.80, tex=RUST)
+    MET = matp("propmet2", (0.26, 0.27, 0.29), 0.70, 0.45, tex=RUST)
+    RUB = matp("proprub", (0.05, 0.05, 0.055), 0.0, 0.92)
+    P = []
+    P.append(box("dbody", (2.30, 1.00, 1.15), (0, 0.75, 0), BODY, bevel=0.06))
+    # costillas de prensa en largueros y testigos
+    for sy in (0.55, 0.95):
+        for sz in (-1, 1):
+            P.append(box(f"drib{sy}_{sz}", (2.22, 0.09, 0.045), (0, sy, sz * 0.585), BODY, bevel=0.01))
+    for sx in (-1, 1):
+        P.append(box(f"dende{sx}", (0.045, 0.09, 1.06), (sx * 1.165, 0.75, 0), BODY, bevel=0.01))
+    # tapa entornada hacia atrás + manija
+    P.append(box("dlid", (2.26, 0.055, 0.88), (0, 1.42, 0.30), LID,
+                 rot=(radians(-38), 0, 0), bevel=0.02))
+    P.append(cyl("dhandle", 0.022, 0.55, (0, 1.24, -0.16), MET,
+                 rot=(0, radians(90), 0), verts=8, bevel=0))
+    # rieles superior delantero y trasero
+    P.append(cyl("drailF", 0.040, 2.34, (0, 1.26, -0.56), MET,
+                 rot=(0, radians(90), 0), verts=10, bevel=0))
+    P.append(cyl("drailB", 0.040, 2.34, (0, 1.26, 0.56), MET,
+                 rot=(0, radians(90), 0), verts=10, bevel=0))
+    # ruedas delanteras con cubre + patín trasero
+    for sx in (-1, 1):
+        P.append(cyl(f"dwheel{sx}", 0.155, 0.09, (sx * 0.85, 0.155, -0.42), RUB,
+                     rot=(0, radians(90), 0), verts=14, bevel=0.01))
+        P.append(cyl(f"dhub{sx}", 0.06, 0.10, (sx * 0.85, 0.155, -0.42), MET,
+                     rot=(0, radians(90), 0), verts=10, bevel=0))
+    P.append(box("dskid", (1.9, 0.10, 0.12), (0, 0.05, 0.50), MET, bevel=0.01))
+    return [join(P, "dumpstermesh")]
+
+def build_crate():
+    """Caja de madera modular (1 m de canto, el juego la escala): postes de
+    esquina, listones horizontales con junta, cenefas y placa de stencil."""
+    PLANK = get_tex("plank", 256, _plank_tex)
+    WOOD = matp("propcrate", (1, 1, 1), 0.0, 0.75, tex=PLANK)
+    MET = matp("propmet3", (0.30, 0.31, 0.33), 0.70, 0.50)
+    LBL = matp("proplabel", (0.20, 0.22, 0.14), 0.0, 0.80)
+    P = []
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            P.append(box(f"cpost{sx}_{sz}", (0.09, 1.0, 0.09),
+                         (sx * 0.455, 0.5, sz * 0.455), WOOD, bevel=0.008))
+    for i, y in enumerate((0.20, 0.50, 0.80)):
+        for sz in (-1, 1):
+            P.append(box(f"cslab{ i}_{sz}", (0.83, 0.24, 0.035), (0, y, sz * 0.4625), WOOD, bevel=0.006))
+        for sx in (-1, 1):
+            P.append(box(f"cslat{i}_{sx}", (0.035, 0.24, 0.83), (sx * 0.4625, y, 0), WOOD, bevel=0.006))
+    # cenefas superior e inferior cruzadas
+    for sz in (-1, 1):
+        P.append(box(f"ctop{sz}", (0.95, 0.035, 0.17), (0, 1.0, sz * 0.22), WOOD, bevel=0.006))
+        P.append(box(f"cbot{sz}", (0.95, 0.035, 0.17), (0, 0.02, sz * 0.22), WOOD, bevel=0.006))
+    # escuadras metálicas en las 4 esquinas superiores
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            P.append(box(f"cbrk{sx}_{sz}", (0.13, 0.10, 0.13),
+                         (sx * 0.455, 0.95, sz * 0.455), MET, bevel=0.008))
+    # placa de stencil en el frontal
+    P.append(box("clabel", (0.34, 0.20, 0.012), (0, 0.52, -0.478), LBL, bevel=0))
+    return [join(P, "cratemesh")]
+
+def build_ac():
+    """Unidad de aire acondicionado: cuerpo biselado, rejilla frontal con
+    aspas y aros, aletas laterales, patas y placa de marca."""
+    RUST = get_tex("rust", 256, _rust_tex)
+    PANEL = get_tex("panel", 256, _panel_tex)
+    SHELL = matp("propac", (0.80, 0.80, 0.76), 0.10, 0.55, tex=PANEL)
+    DARK = matp("propacd", (0.10, 0.11, 0.12), 0.40, 0.60)
+    MET = matp("propmet4", (0.34, 0.35, 0.37), 0.75, 0.40, tex=RUST)
+    P = []
+    P.append(box("abody", (0.90, 0.62, 0.38), (0, 0.33, 0), SHELL, bevel=0.025))
+    # recess oscuro del ventilador + aspas + rejilla (aros y radios)
+    P.append(cyl("arecess", 0.21, 0.05, (0, 0.34, -0.175), DARK,
+                 verts=20, bevel=0))
+    for a in (0, 60, 120):
+        P.append(box(f"ablade{a}", (0.34, 0.05, 0.014), (0, 0.34, -0.196), DARK,
+                     rot=(0, 0, radians(a)), bevel=0))
+    for r in (0.08, 0.14, 0.20):
+        P.append(torus(f"aring{int(r*100)}", r, 0.007, (0, 0.34, -0.202), MET))
+    for a in (0, 45, 90, 135):
+        P.append(box(f"aspoke{a}", (0.42, 0.011, 0.011), (0, 0.34, -0.202), MET,
+                     rot=(0, 0, radians(a)), bevel=0))
+    # aletas laterales
+    for sx in (-1, 1):
+        for i in range(5):
+            P.append(box(f"afin{sx}_{i}", (0.015, 0.46, 0.05),
+                         (sx * 0.455, 0.33, -0.12 + i * 0.06), SHELL, bevel=0))
+    # patas y placa de marca
+    for sx in (-1, 1):
+        P.append(box(f"afoot{sx}", (0.06, 0.06, 0.30), (sx * 0.32, 0.03, 0.05), MET, bevel=0.006))
+    P.append(box("aplate", (0.15, 0.05, 0.012), (0.30, 0.55, -0.192), DARK, bevel=0))
+    return [join(P, "acmesh")]
+
+def build_barrel():
+    """Barril de aceite: cuerpo segmentado con dos aros de refuerzo, topes,
+    taps y chapa oxida."""
+    RUST = get_tex("rust", 256, _rust_tex)
+    TEAL = matp("propbarrel", (0.15, 0.34, 0.37), 0.45, 0.55, tex=RUST)
+    MET = matp("propmet5", (0.30, 0.31, 0.33), 0.70, 0.45, tex=RUST)
+    P = []
+    P.append(cyl("bbody", 0.31, 0.92, (0, 0.46, 0), TEAL, verts=28, bevel=0.012, rot=(radians(-90), 0, 0)))
+    for y in (0.30, 0.62):
+        P.append(torus(f"brib{int(y*100)}", 0.315, 0.022, (0, y, 0), TEAL, rot=(radians(-90), 0, 0)))
+    P.append(torus("btop", 0.295, 0.018, (0, 0.915, 0), TEAL, rot=(radians(-90), 0, 0)))
+    P.append(torus("bbot", 0.295, 0.018, (0, 0.02, 0), TEAL, rot=(radians(-90), 0, 0)))
+    P.append(cyl("bcap", 0.295, 0.02, (0, 0.912, 0), TEAL, verts=28, bevel=0, rot=(radians(-90), 0, 0)))
+    P.append(cyl("bbung1", 0.035, 0.03, (0.13, 0.935, 0.06), MET, verts=10, bevel=0.004, rot=(radians(-90), 0, 0)))
+    P.append(cyl("bbung2", 0.028, 0.03, (-0.15, 0.935, -0.09), MET, verts=10, bevel=0.004, rot=(radians(-90), 0, 0)))
+    return [join(P, "barrelmesh")]
+
+def build_container():
+    """Contenedor marítimo 6 m: chapa corrugada (costillas de geometría),
+    postes y castillos de esquina, puertas con barras de cierre y manijas."""
+    RUST = get_tex("rust", 256, _rust_tex)
+    PAINT = matp("propcont", (0.19, 0.42, 0.40), 0.35, 0.60, tex=RUST)
+    MET = matp("propmet6", (0.28, 0.29, 0.31), 0.70, 0.50, tex=RUST)
+    P = []
+    P.append(box("ccore", (5.90, 2.40, 2.40), (0, 1.22, 0), PAINT, bevel=0.02))
+    # corrugado: costillas verticales en ambos largros
+    for i in range(18):
+        x = -2.72 + i * 0.32
+        for sz in (-1, 1):
+            P.append(box(f"crib{i}_{sz}", (0.10, 2.20, 0.055), (x, 1.22, sz * 1.225), PAINT, bevel=0.008))
+    # corrugado del testero trasero
+    for i in range(8):
+        z = -0.98 + i * 0.28
+        P.append(box(f"crend{i}", (0.055, 2.20, 0.10), (-2.975, 1.22, z), PAINT, bevel=0.008))
+    # postes de esquina + castillos
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            P.append(box(f"cpost{sx}_{sz}", (0.14, 2.44, 0.14),
+                         (sx * 2.95, 1.22, sz * 1.18), PAINT, bevel=0.012))
+            for y in (0.09, 2.35):
+                P.append(box(f"ccast{sx}_{sz}_{int(y*10)}", (0.20, 0.18, 0.20),
+                             (sx * 2.95, y, sz * 1.18), MET, bevel=0.02))
+    # rieles superiores e inferiores
+    for y in (0.06, 2.38):
+        for sz in (-1, 1):
+            P.append(box(f"crail{int(y*10)}_{sz}", (6.0, 0.12, 0.10), (0, y, sz * 1.20), PAINT, bevel=0.01))
+    # costillas del techo
+    for i in range(6):
+        P.append(box(f"croof{i}", (0.12, 0.04, 2.30), (-2.5 + i * 1.0, 2.44, 0), PAINT, bevel=0.008))
+    # puertas en el testero +X: paneles, 4 barras de cierre y manijas
+    for sz in (-1, 1):
+        P.append(box(f"cdoor{sz}", (0.06, 2.20, 1.12), (2.985, 1.22, sz * 0.585), PAINT, bevel=0.01))
+    for z in (-0.85, -0.25, 0.25, 0.85):
+        P.append(cyl(f"cbar{int(z*100)}", 0.028, 2.30, (3.04, 1.22, z), MET, verts=10, bevel=0, rot=(radians(-90), 0, 0)))
+        P.append(box(f"chande{int(z*100)}", (0.05, 0.26, 0.05), (3.06, 1.05, z + 0.09),
+                     MET, rot=(radians(30), 0, 0), bevel=0.006))
+    return [join(P, "containermesh")]
 
 
 if __name__ == "__main__":

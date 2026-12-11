@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { sfx } from "./audio.js";
 import { SUN_DIR } from "./sky.js";
 import { disposeTree } from "./fx.js";
+import { cloneModel, hasModel } from "./models.js";
 
 // ---------- utilidades de textura procedural ----------
 function canvasTexture(size, draw, repeat = 1) {
@@ -336,29 +337,6 @@ function makeFacadeTexture(base, opts = {}) {
   return { map: tex, emissive };
 }
 
-function makeCrateTexture() {
-  return canvasTexture(256, (g, s) => {
-    g.fillStyle = "#7d5f36";
-    g.fillRect(0, 0, s, s);
-    // tablas
-    g.strokeStyle = "rgba(50,34,16,0.65)";
-    g.lineWidth = 3;
-    for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(0, i * s / 5); g.lineTo(s, i * s / 5); g.stroke(); }
-    noiseOn(g, s, 0.08, 30, 150, 0.5);
-    // clavos
-    g.fillStyle = "rgba(40,30,20,0.8)";
-    for (let i = 0; i < 12; i++) { g.beginPath(); g.arc(Math.random() * s, Math.random() * s, 2.2, 0, 7); g.fill(); }
-    // marco
-    g.strokeStyle = "rgba(45,30,15,0.85)";
-    g.lineWidth = 10;
-    g.strokeRect(5, 5, s - 10, s - 10);
-    // estencil
-    g.fillStyle = "rgba(35,25,12,0.55)";
-    g.font = `bold ${s * 0.16}px sans-serif`;
-    g.textAlign = "center";
-    g.fillText("7.62", s / 2, s * 0.56);
-  }, 1);
-}
 
 function makeSandbagTexture() {
   return canvasTexture(256, (g, s) => {
@@ -499,7 +477,6 @@ export function createWorld(scene, quality) {
   const acMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.6, roughness: 0.5 });
   const awningMats = [0x9c3d2e, 0x2e6b8a, 0x7a6b2e, 0x3d7a4f, 0x8a4a6b]
     .map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }));
-  const crateMat = new THREE.MeshStandardMaterial({ map: makeCrateTexture(), roughness: 0.85 });
   const sandbagMat = new THREE.MeshStandardMaterial({ map: makeSandbagTexture(), roughness: 0.95 });
   const plankMat = new THREE.MeshStandardMaterial({ map: makePlankTexture(), roughness: 0.9 });
   const metalDark = new THREE.MeshStandardMaterial({ color: 0x33383e, metalness: 0.75, roughness: 0.4 });
@@ -802,6 +779,27 @@ export function createWorld(scene, quality) {
     return m;
   }
 
+  // v1.84: props de la calle con GLB de Blender (puesto, contenedor de
+  // basura, caja, aire acondicionado, barril y marítimo). Los clones
+  // comparten geometría y materiales; al ser estáticos les activo sombras
+  // y culling (el preload los desactiva para las clones móviles) y registro
+  // cada malla como blanco de balas. Devuelvo null si el GLB no cargó:
+  // quien llama se queda sin prop y sin collider, sin muros invisibles.
+  const prop = (name, x, y, z, ry = 0, scale = 1) => {
+    if (!hasModel(name)) return null;
+    const g = cloneModel(name, scale);
+    g.position.set(x, y, z);
+    g.rotation.y = ry;
+    g.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = S; o.receiveShadow = S; o.frustumCulled = true;
+        world.rayTargets.push(o);
+      }
+    });
+    scene.add(g);
+    return g;
+  };
+
 
   // ===== suelo, calles y aceras =====
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), groundMat);
@@ -954,35 +952,16 @@ export function createWorld(scene, quality) {
 
   // ===== basura callejera: contenedores, bolsas y cartón junto a las aceras =====
   {
-    const dumpsterMat = new THREE.MeshStandardMaterial({ color: 0x2e4636, roughness: 0.7, metalness: 0.35 });
-    const dumpsterMat2 = new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.7, metalness: 0.35 });
-    const lidMat = new THREE.MeshStandardMaterial({ color: 0x22332a, roughness: 0.65, metalness: 0.4 });
     const bagMat = new THREE.MeshStandardMaterial({ color: 0x1c1e21, roughness: 0.6, metalness: 0.15 });
     const bagMat2 = new THREE.MeshStandardMaterial({ color: 0x2a2620, roughness: 0.75 });
     const cardboardMat = new THREE.MeshStandardMaterial({ color: 0x9a7d4e, roughness: 0.95 });
     const paperMat = new THREE.MeshStandardMaterial({ color: 0xc9c4b4, roughness: 1, side: THREE.DoubleSide });
-    const dumpster = (x, z, rotY, mat) => {
-      const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.15, 1.15), mat);
-      body.position.y = 0.72; body.castShadow = S; body.receiveShadow = S;
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.07, 1.05), lidMat);
-      lid.position.set(0, 1.34, -0.18); lid.rotation.x = -0.5; lid.castShadow = S;
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.09, 1.19), metalDark);
-      rail.position.y = 1.24;
-      g.add(body, lid, rail);
-      for (const wx of [-0.85, 0.85]) {
-        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 10), metalDark);
-        wheel.rotation.x = Math.PI / 2;
-        wheel.position.set(wx, 0.11, 0.45);
-        g.add(wheel);
-      }
-      g.position.set(x, 0, z);
-      g.rotation.y = rotY;
-      scene.add(g);
+    // contenedor de basura GLB (v1.84): cuerpo, tapa entornada, rieles y ruedas
+    const dumpster = (x, z, rotY) => {
+      prop("dumpster", x, 0, z, rotY);
       const along = Math.abs(Math.cos(rotY)) > 0.5;
       collider(x, z, along ? 2.3 : 1.2, along ? 1.2 : 2.3, 1.3);
       ao(x, z, 1.5);
-      return g;
     };
     const bag = (x, z, m2) => {
       const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), m2 ? bagMat2 : bagMat);
@@ -1001,14 +980,21 @@ export function createWorld(scene, quality) {
       scene.add(c);
     };
     // contenedores pegados a la fachada + bolsa junto a cada uno
-    dumpster(-17, 9.3, 0, dumpsterMat);
+    dumpster(-17, 9.3, 0);
     bag(-15.4, 9.5); bag(-18.8, 9.6, true);
-    dumpster(21, -9.3, Math.PI, dumpsterMat2);
+    dumpster(21, -9.3, Math.PI);
     bag(19.3, -9.6, true); bag(22.9, -9.4);
-    dumpster(33, 9.3, 0, dumpsterMat);
+    dumpster(33, 9.3, 0);
     bag(31.2, 9.5, true);
-    dumpster(-38, -9.3, Math.PI, dumpsterMat2);
+    dumpster(-38, -9.3, Math.PI);
     bag(-36.3, -9.5);
+    // contenedor marítimo como cobertura de acera (v1.84)
+    prop("container", -46, 0, 9.3, 0);
+    collider(-46, 9.3, 6.0, 2.5, 2.4);
+    ao(-46, 9.3, 3.2);
+    prop("container", 30, 0, -9.3, Math.PI);
+    collider(30, -9.3, 6.0, 2.5, 2.4);
+    ao(30, -9.3, 3.2);
     // bolsas sueltas y cartón en esquinas y portal
     bag(-11, -12); bag(-10.4, -12.6, true);
     carton(-11.8, -12.2, 0.5);
@@ -1071,11 +1057,10 @@ export function createWorld(scene, quality) {
 
     // cornisa / pretil en la azotea
     box(trimMat, w + 0.5, 0.45, d + 0.5, x, h + 0.22, z);
-    // unidad de aire acondicionado en azotea
+    // unidad de aire acondicionado en azotea (GLB, v1.84)
     if (rng() > 0.35) {
       const ax = x + (rng() - 0.5) * w * 0.5, az = z + (rng() - 0.5) * d * 0.5;
-      box(acMat, 1.6, 1, 1.2, ax, h + 0.95, az);
-      box(metalDark, 1.2, 0.1, 0.9, ax, h + 1.5, az);
+      prop("ac", ax, h + 0.45, az, rng() * Math.PI, 1.6);
     }
     // depósito de agua en algunos
     if (rng() > 0.7) {
@@ -1164,16 +1149,16 @@ export function createWorld(scene, quality) {
         db(metalDark, 0.13, 0.09, 0.13, px, ph * 0.5, pz); // abrazadera
         db(metalDark, 0.13, 0.09, 0.13, px, ph * 0.85, pz);
       }
-      // clones de aire acondicionado de ventana con rejilla oscura
+      // aires acondicionados de ventana con GLB (v1.84), rejilla hacia fuera
       const nAC = 1 + Math.floor(rng() * 2.4);
       for (let i = 0; i < nAC; i++) {
         const yy = 2.6 + rng() * Math.max(1, h - 5.5);
         const t = (rng() - 0.5) * 0.65;
         const ax2 = ry === 0 ? doorX + t * w : doorX + dirX * 0.30;
         const az2 = ry === 0 ? doorZ + dirZ * 0.30 : doorZ + t * d;
-        db(acMat, ry === 0 ? 0.95 : 0.45, 0.62, ry === 0 ? 0.45 : 0.95, ax2, yy, az2);
-        db(metalDark, ry === 0 ? 0.68 : 0.05, 0.4, ry === 0 ? 0.05 : 0.68,
-          ax2 + (ry ? dirX * 0.24 : 0), yy, az2 + (ry ? 0 : dirZ * 0.24));
+        const nx = ry === 0 ? 0 : dirX, nz = ry === 0 ? dirZ : 0;
+        prop("ac", ax2 + nx * 0.08, yy - 0.31, az2 + nz * 0.08,
+          Math.atan2(-nx, -nz), 1);
       }
       // mancha de suciedad y goteo en la base
       {
@@ -1393,9 +1378,9 @@ export function createWorld(scene, quality) {
     box(plaster, 0.06, 0.9, 2.4, -11.18, 2.75, -24, 0, true); // dintel de la puerta
     box(plaster, 7.4, 0.06, 5.4, -15, 3.14, -24, 0, true);
     // props del interior
-    box(crateMat, 0.9, 0.9, 0.9, -17.5, 0.45, -25.6);
+    prop("crate", -17.5, 0, -25.6, 0, 0.9);
     collider(-17.5, -25.6, 0.9, 0.9, 0.9);
-    box(crateMat, 0.9, 0.9, 0.9, -16.4, 0.45, -26, 0.4);
+    prop("crate", -16.4, 0, -26, 0.4, 0.9);
     collider(-16.4, -26, 0.9, 0.9, 0.9);
     box(plankMat, 0.45, 1.8, 2.6, -18.55, 0.9, -23);   // estantería de madera
     collider(-18.55, -23, 0.45, 2.6, 1.8);
@@ -1455,53 +1440,27 @@ export function createWorld(scene, quality) {
     collider(x, z, ew, ed, 1.45);
   }
 
-  // ===== cajas de madera =====
-  const crateGeo = new THREE.BoxGeometry(1.6, 1.6, 1.6);
+  // ===== cajas de madera (GLB modular de 1 m, v1.84) =====
   const crateSpots = [
     [4, -6], [5.7, -6], [4.8, -7.7], [-14, 4], [-14, 5.8], [20, -24], [21.6, -24], [-30, 22],
     [34, 14], [-6, -44], [48, 2], [-44, -24], [12, 40], [-24, -46], [2, 18.6], [52, -40],
   ];
   for (const [x, z] of crateSpots) {
-    const m = new THREE.Mesh(crateGeo, crateMat);
-    m.position.set(x, 0.8, z);
-    m.rotation.y = rng() * 0.6;
-    m.castShadow = S; m.receiveShadow = S;
-    scene.add(m);
-    world.rayTargets.push(m);
+    prop("crate", x, 0, z, rng() * 0.6, 1.6);
     collider(x, z, 1.8, 1.8, 1.6);
     ao(x, z, 1.15);
   }
 
-  // ===== barriles =====
-  const barrelMat = new THREE.MeshStandardMaterial({ color: 0x8f3b25, roughness: 0.55, metalness: 0.4 });
-  const barrelGeo = new THREE.CylinderGeometry(0.55, 0.55, 1.1, 12);
+  // ===== barriles (GLB, v1.84) =====
   for (const [x, z] of [[-2, -20], [-0.6, -20.4], [26, -14], [-34, 36], [40, 44], [-50, 12]]) {
-    const m = new THREE.Mesh(barrelGeo, barrelMat);
-    m.position.set(x, 0.55, z);
-    m.castShadow = S;
-    scene.add(m);
-    world.rayTargets.push(m);
+    prop("barrel", x, 0, z, rng() * Math.PI * 2, 1.2);
     collider(x, z, 1.1, 1.1, 1.1);
     ao(x, z, 0.8);
   }
 
-  // ===== contenedores de basura =====
-  const dumpMat = new THREE.MeshStandardMaterial({ color: 0x3d5545, roughness: 0.7, metalness: 0.3 });
+  // ===== contenedores de basura (GLB, v1.84) =====
   for (const [x, z, rot] of [[-12, 22, 0.4], [28, 36, 2.4], [-40, -30, 1.1]]) {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.3, 1.1), dumpMat);
-    body.position.y = 0.75;
-    body.castShadow = S; body.receiveShadow = S;
-    g.add(body);
-    const lid = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.1, 1.14), metalDark);
-    lid.position.set(0, 1.44, -0.1);
-    lid.rotation.x = -0.18;
-    lid.castShadow = S;
-    g.add(lid);
-    g.position.set(x, 0, z);
-    g.rotation.y = rot;
-    scene.add(g);
-    world.rayTargets.push(body);
+    prop("dumpster", x, 0, z, rot);
     const ew = Math.abs(Math.cos(rot)) * 2.2 + Math.abs(Math.sin(rot)) * 1.1;
     const ed = Math.abs(Math.sin(rot)) * 2.2 + Math.abs(Math.cos(rot)) * 1.1;
     collider(x, z, ew, ed, 1.5);
@@ -3076,69 +3035,15 @@ export function createWorld(scene, quality) {
       wall(7, -6.5, 0.05, 2.2);
     }
 
-    // ===== puestos de mercado: mesa con toldo rayado y cajas de fruta =====
+    // ===== puestos de mercado (GLB con toldo rayado y fruta, v1.84) =====
     {
-      const stripeTex = (c1, c2) => {
-        const c = document.createElement("canvas");
-        c.width = 64; c.height = 64;
-        const g2 = c.getContext("2d");
-        for (let i = 0; i < 8; i++) {
-          g2.fillStyle = i % 2 ? c1 : c2;
-          g2.fillRect(i * 8, 0, 8, 64);
-        }
-        const t = new THREE.CanvasTexture(c);
-        t.colorSpace = THREE.SRGBColorSpace;
-        t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        return t;
+      const stall = (x, z, ry) => {
+        prop("stall", x, 0, z, ry);
+        collider(x, z, 2.6, 1.2, 1.0);
       };
-      const woodM = new THREE.MeshStandardMaterial({ color: 0x7a5f3d, roughness: 0.9 });
-      const stall = (x, z, ry, c1, c2) => {
-        const g = new THREE.Group();
-        // mesa y patas
-        const top = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 0.9), woodM);
-        top.position.y = 0.78; top.castShadow = S;
-        g.add(top);
-        for (const [lx, lz] of [[-0.8, -0.38], [0.8, -0.38], [-0.8, 0.38], [0.8, 0.38]]) {
-          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.78, 0.06), woodM);
-          leg.position.set(lx, 0.39, lz);
-          g.add(leg);
-        }
-        // toldo rayado inclinado sobre dos vástagos
-        const awn = new THREE.Mesh(
-          new THREE.PlaneGeometry(2.1, 1.3),
-          new THREE.MeshStandardMaterial({
-            map: stripeTex(c1, c2), roughness: 0.85, side: THREE.DoubleSide,
-          }));
-        awn.position.set(0, 1.75, 0.15);
-        awn.rotation.x = -Math.PI / 2 + 0.45;
-        awn.castShadow = S;
-        g.add(awn);
-        for (const s of [-1, 1]) {
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.75, 6), woodM);
-          pole.position.set(s * 0.95, 0.87, -0.4);
-          g.add(pole);
-        }
-        // cajas de fruta: tonos vivos sobre la mesa
-        const fruitCols = [0xd84820, 0xe0a020, 0x70a030];
-        for (let i = 0; i < 3; i++) {
-          const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.3), woodM);
-          box.position.set(-0.6 + i * 0.6, 0.89, 0.1);
-          g.add(box);
-          const fm = new THREE.MeshStandardMaterial({ color: fruitCols[i], roughness: 0.8 });
-          for (let k = 0; k < 4; k++) {
-            const f = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), fm);
-            f.position.set(-0.6 + i * 0.6 + (rng() - 0.5) * 0.26, 0.99, 0.1 + (rng() - 0.5) * 0.16);
-            g.add(f);
-          }
-        }
-        g.position.set(x, 0, z);
-        g.rotation.y = ry;
-        scene.add(g);
-        collider(x, z, 2.0, 1.1, 0.9);
-      };
-      stall(-18, 7.5, Math.PI, "#c03030", "#e8e0d0");
-      stall(20, 7.5, Math.PI - 0.08, "#2070a0", "#e8e0d0");
-      stall(35, -7.5, 0.05, "#c08020", "#e8e0d0");
+      stall(-18, 7.5, Math.PI);
+      stall(20, 7.5, Math.PI - 0.08);
+      stall(35, -7.5, 0.05);
     }
   }
 
@@ -3587,42 +3492,10 @@ export function createWorld(scene, quality) {
   car(-5.6, -38, -Math.PI / 2 + 0.1, 3);
   car(46, 5.6, 0.02, 4);
 
-  // ===== puestos de mercado (mesa, toldo a rayas y fruta) =====
-  const fruitMat = new THREE.MeshStandardMaterial({ color: 0xc4501e, roughness: 0.6 });
-  const fruitMat2 = new THREE.MeshStandardMaterial({ color: 0x7a9a3a, roughness: 0.6 });
+  // ===== puestos de mercado (GLB con toldo a rayas y fruta, v1.84) =====
   function stall(x, z, ry) {
-    const g = new THREE.Group();
-    const top = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 0.95), crateMat);
-    top.position.y = 0.85;
-    top.castShadow = S;
-    g.add(top);
-    for (const [lx, lz] of [[-0.85, -0.4], [0.85, -0.4], [-0.85, 0.4], [0.85, 0.4]]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.85, 0.07), metalDark);
-      leg.position.set(lx, 0.42, lz);
-      g.add(leg);
-    }
-    // toldo inclinado sobre dos postes
-    const aw = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.05, 1.3), awningMats[Math.floor(rng() * awningMats.length)]);
-    aw.position.set(0, 1.95, 0.12);
-    aw.rotation.x = 0.16;
-    aw.castShadow = S;
-    g.add(aw);
-    for (const s of [-1, 1]) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.95, 6), metalDark);
-      pole.position.set(s * 0.95, 0.97, 0.55);
-      g.add(pole);
-    }
-    // fruta en dos cajones
-    for (let i = 0; i < 6; i++) {
-      const f = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), i % 2 ? fruitMat : fruitMat2);
-      f.position.set(-0.6 + (i % 3) * 0.42 + rng() * 0.08, 0.94, -0.18 + Math.floor(i / 3) * 0.36);
-      g.add(f);
-    }
-    g.position.set(x, 0, z);
-    g.rotation.y = ry;
-    scene.add(g);
-    world.rayTargets.push(top);
-    collider(x, z, 2.1, 1.3, 1.0);
+    prop("stall", x, 0, z, ry);
+    collider(x, z, 2.6, 1.2, 1.0);
     ao(x, z, 1.4);
   }
   stall(13, -13, 0.4);

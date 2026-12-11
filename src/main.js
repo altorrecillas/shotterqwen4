@@ -15,7 +15,7 @@ import { createWorld } from "./world.js";
 import { Player } from "./player.js";
 import { WeaponManager } from "./weapons.js";
 import { Melee } from "./melee.js";
-import { preloadModels } from "./models.js";
+import { preloadModels, models as modelBank } from "./models.js";
 import { EnemyManager } from "./enemies.js";
 import { FXManager, DustField, disposeTree } from "./fx.js";
 import { Objectives, OBJ_KINDS, OBJ_INFO } from "./objectives.js";
@@ -1694,6 +1694,8 @@ if (DEV_TOOLS) window.__SHOTTER__ = {
   input,
   quality: () => quality.name,
   player, enemies, weapons, grenades, pickups, world, melee,
+  scene,
+  get models() { return modelBank; },
   get weapon() { return weapons.active; },
   _S: S,
   _grade: () => gradePass,
