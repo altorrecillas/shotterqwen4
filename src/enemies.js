@@ -449,6 +449,11 @@ class Enemy {
       this.group.add(this.marker);
     }
 
+    // modificador «BLINDADOS»: la oleada entera llega con portaplacas extra
+    // (más vida; el tinte azulado del chaleco se aplica más abajo)
+    const hpMul = manager.waveOpts?.hpMul ?? 1;
+    if (hpMul !== 1) { this.hp *= hpMul; this.maxHp = this.hp; }
+
     this.pos = this.group.position.copy(pos);
     this.target = new THREE.Vector3();
     this.speed = (2.6 + rng() * 1.2) * Math.min(1.5, 1 + wave * 0.03) * T.speed * D.speed
@@ -527,6 +532,14 @@ class Enemy {
       for (const m of this.hitMeshes) {
         if (m.userData.part === "head") continue; // la piel no se tiñe
         if (m.material && m.material.color) m.material.color.lerp(gold, 0.75);
+      }
+    } else if (manager.waveOpts?.hpMul) {
+      // «BLINDADOS»: portaplacas azulado-acero (el élite conserva su dorado:
+      // los especiales mandan sobre el modificador de la oleada)
+      const steel = new THREE.Color(0x51708f);
+      for (const m of this.hitMeshes) {
+        if (m.userData.part === "head") continue;
+        if (m.material && m.material.color) m.material.color.lerp(steel, 0.55);
       }
     }
 

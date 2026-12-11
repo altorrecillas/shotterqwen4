@@ -1,7 +1,7 @@
 // Ajustes persistentes + perfiles de calidad
 // Versión del juego: se muestra en la esquina del panel de AJUSTES.
 // Súbelo en cada tanda de cambios.
-export const VERSION = "1.79";
+export const VERSION = "1.80";
 const LS_KEY = "shotter_settings_v1";
 const LS_TOUCH = "shotter_touch_v1";
 
@@ -43,12 +43,14 @@ export function loadSettings() {
   if (!["auto", "low", "medium", "high", "extreme"].includes(settings.quality)) settings.quality = DEFAULTS.quality;
   if (!["facil", "normal", "dificil"].includes(settings.difficulty)) settings.difficulty = DEFAULTS.difficulty;
   if (!["std", "desert", "urban", "crimson", "gold"].includes(String(settings.skin))) settings.skin = DEFAULTS.skin;
-  const clampPct = (v, d) => (Number.isFinite(+v) ? Math.min(150, Math.max(0, +v)) : d);
-  settings.scale = clampPct(settings.scale, DEFAULTS.scale);
-  settings.sens = clampPct(settings.sens, DEFAULTS.sens);
-  settings.tsens = clampPct(settings.tsens, DEFAULTS.tsens);
-  settings.vol = clampPct(settings.vol, DEFAULTS.vol);
-  settings.shake = clampPct(settings.shake, DEFAULTS.shake);
+  // clamps por campo: cada uno a su rango real de slider (sens llega a 300;
+  // recortar todo a 150 hacía perder la sensibilidad guardada al recargar)
+  const clampPct = (v, d, lo, hi) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
+  settings.scale = clampPct(settings.scale, DEFAULTS.scale, 50, 150);
+  settings.sens = clampPct(settings.sens, DEFAULTS.sens, 20, 300);
+  settings.tsens = clampPct(settings.tsens, DEFAULTS.tsens, 20, 300);
+  settings.vol = clampPct(settings.vol, DEFAULTS.vol, 0, 100);
+  settings.shake = clampPct(settings.shake, DEFAULTS.shake, 0, 100);
   settings.fov = Number.isFinite(+settings.fov) ? Math.min(120, Math.max(50, +settings.fov)) : DEFAULTS.fov;
   for (const k of ["inverty", "aimassist", "lefthanded", "fixedjoy", "hud"]) {
     settings[k] = !!settings[k];

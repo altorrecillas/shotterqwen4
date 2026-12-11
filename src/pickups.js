@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { sfx } from "./audio.js";
 import { cloneModel } from "./models.js";
 
-let ammoTex = null, healTex = null;
+let ammoTex = null, healTex = null, armorTex = null;
 
 function makePickupTex(kind) {
   const c = document.createElement("canvas");
@@ -18,6 +18,22 @@ function makePickupTex(kind) {
     g.font = "bold 14px sans-serif";
     g.textAlign = "center";
     g.fillText("AMMO", 32, 37);
+  } else if (kind === "armor") {
+    // placa de blindaje: fondo azulado con un escudo claro en relieve
+    g.fillStyle = "#26364e";
+    g.fillRect(0, 0, 64, 64);
+    g.fillStyle = "#8fc1f2";
+    g.beginPath();
+    g.moveTo(32, 7);
+    g.lineTo(53, 15);
+    g.lineTo(53, 33);
+    g.quadraticCurveTo(53, 50, 32, 58);
+    g.quadraticCurveTo(11, 50, 11, 33);
+    g.lineTo(11, 15);
+    g.closePath();
+    g.fill();
+    g.fillStyle = "#26364e";
+    g.fillRect(28, 16, 8, 32); // franja central del escudo
   } else {
     g.fillStyle = "#e8e4dc";
     g.fillRect(0, 0, 64, 64);
@@ -41,14 +57,14 @@ export class Pickups {
     this.items = [];
     ammoTex = ammoTex || makePickupTex("ammo");
     healTex = healTex || makePickupTex("heal");
+    armorTex = armorTex || makePickupTex("armor");
     this.matAmmo = new THREE.MeshStandardMaterial({ map: ammoTex, roughness: 0.6, emissive: 0x332a10, emissiveIntensity: 0.5 });
     this.matHeal = new THREE.MeshStandardMaterial({ map: healTex, roughness: 0.5, emissive: 0x221010, emissiveIntensity: 0.4 });
+    this.matArmor = new THREE.MeshStandardMaterial({ map: armorTex, roughness: 0.45, metalness: 0.35, emissive: 0x0e1c30, emissiveIntensity: 0.55 });
   }
 
   drop(pos, kind) {
-    if (this.items.length > 8) return;
-    // modelo GLB (Blender) con un halo emissive para que se vea de lejos;
-    // si falta, la caja texturizada procedural
+    if (this.items.length >= 8) return; // tope de 8 objetos en el suelo
     let mesh;
     if (kind === "dmg2" || kind === "rapid") {
       // cristal emisivo: daño x2 (rojo) o cadencia rápida (cian), con haz de
@@ -73,19 +89,24 @@ export class Pickups {
       grp.add(crys, beam);
       mesh = grp;
     } else {
-      const glb = cloneModel(kind === "ammo" ? "ammo" : "medkit", 1.35);
+      // modelo GLB (Blender) con un halo emissive propio de cada tipo;
+      // si falta el GLB, la caja texturizada procedural de respaldo
+      const glbName = kind === "ammo" ? "ammo" : kind === "armor" ? "armor" : "medkit";
+      const emissive = kind === "ammo" ? 0x2a2208 : kind === "armor" ? 0x0e2038 : 0x301010;
+      const fallbackMat = kind === "ammo" ? this.matAmmo : kind === "armor" ? this.matArmor : this.matHeal;
+      const glb = cloneModel(glbName, 1.35);
       if (glb) {
         glb.traverse((o) => {
           if (o.isMesh) {
             o.castShadow = true;
             o.material = o.material.clone();
-            o.material.emissive = new THREE.Color(kind === "ammo" ? 0x2a2208 : 0x301010);
+            o.material.emissive = new THREE.Color(emissive);
             o.material.emissiveIntensity = 1.0;
           }
         });
         mesh = glb;
       } else {
-        mesh = new THREE.Mesh(PICKUP_GEO, kind === "ammo" ? this.matAmmo : this.matHeal);
+        mesh = new THREE.Mesh(PICKUP_GEO, fallbackMat);
         mesh.castShadow = true;
       }
     }
@@ -129,7 +150,7 @@ export class Pickups {
       if (!o.isMesh) return;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of mats) {
-        if (m === this.matAmmo || m === this.matHeal) continue;
+        if (m === this.matAmmo || m === this.matHeal || m === this.matArmor) continue;
         m.dispose?.();
       }
       // solo se disposea la geometría marcada como propia: los GLB y los

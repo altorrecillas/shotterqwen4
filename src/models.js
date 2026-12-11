@@ -6,7 +6,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 // "sniper" se queda fuera a propósito: su mira se ajustó al respaldo
 // procedural y el GLB tapa el encuadre al apuntar.
-const NAMES = ["rifle", "shotgun", "smg", "lmg", "grenade", "ammo", "medkit", "soldier"];
+const NAMES = ["rifle", "shotgun", "smg", "lmg", "grenade", "ammo", "medkit", "armor", "soldier"];
 const templates = {}; // nombre -> THREE.Group plantilla
 export const models = { loaded: 0, total: NAMES.length };
 

@@ -390,6 +390,28 @@ def build_medkit():
     parts.append(box("latch", (0.030, 0.030, 0.008), (0, 0.090, 0.086), D, bevel=0.002))
     return [join(parts, "medkit")]
 
+# ---------------------------------------------------------------- placas de blindaje (botín de armadura)
+def build_armor():
+    # pila de dos placas balísticas con correas de transporte: el azul las
+    # distingue del resto del botín y se leen rápido tiradas en el suelo
+    BLUE = mat("armorblue", (0.17, 0.32, 0.55), 0.30, 0.42)
+    D, G = MATS["dark"], MATS["gunmetal"]
+    parts = []
+    # placa principal, ligeramente inclinada hacia atrás
+    parts.append(box("plate", (0.26, 0.034, 0.32), (0, 0.024, 0), BLUE,
+                     rot=(radians(-6), 0, 0), bevel=0.012))
+    # placa de repuesto encima, medio girada: pila descuidada
+    parts.append(box("plate2", (0.235, 0.030, 0.285), (0.018, 0.062, -0.018), BLUE,
+                     rot=(radians(3), radians(16), 0), bevel=0.012))
+    # correa que cruza la pila en Z (siguiendo la inclinación de la placa)
+    parts.append(box("strapZ", (0.052, 0.012, 0.36), (0, 0.072, 0), D,
+                     rot=(radians(-6), 0, 0), bevel=0.003))
+    # correa cruzada en X sobre la placa de repuesto
+    parts.append(box("strapX", (0.30, 0.012, 0.05), (0.012, 0.086, -0.014), D, bevel=0.003))
+    # hebilla metálica en el cruce de las correas
+    parts.append(box("buckle", (0.055, 0.018, 0.055), (0.012, 0.094, -0.014), G, bevel=0.004))
+    return [join(parts, "armor")]
+
 # ---------------------------------------------------------------- main
 def build_smg():
     G, D, B, T = MATS["gunmetal"], MATS["dark"], MATS["black"], MATS["tan"]
@@ -582,6 +604,7 @@ def main():
         ("grenade", build_grenade, "grenade.glb"),
         ("ammo", build_ammo, "ammo.glb"),
         ("medkit", build_medkit, "medkit.glb"),
+        ("armor", build_armor, "armor.glb"),
         ("soldier", build_soldier, "soldier.glb"),
     ]
     for name, builder, glb in specs:

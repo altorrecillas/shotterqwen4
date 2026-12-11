@@ -215,6 +215,9 @@ export class TouchControls {
       const dx = e.clientX - lastLook.x;
       const dy = e.clientY - lastLook.y;
       lastLook = { x: e.clientX, y: e.clientY };
+      // en pausa el delta se descarta pero el ancla sigue fresca: al reanudar
+      // la cámara no daba un portazo con el arrastre acumulado
+      if (!this.enabled) return;
       this.input.lookDX += dx;
       this.input.lookDY += dy;
     }, { passive: true });
@@ -379,6 +382,7 @@ export class TouchControls {
     i.touchMoveX = 0; i.touchMoveY = 0;
     i.joySprint = false;
     i.fire = false;
+    i.lookDX = 0; i.lookDY = 0; // la mirada pendiente no salta la cámara al reanudar
     this.joyBase.style.display = settings.fixedjoy && this.enabled ? "block" : "none";
     this.joyStick.style.display = settings.fixedjoy && this.enabled ? "block" : "none";
     if (settings.fixedjoy && this.enabled) {

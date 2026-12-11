@@ -47,6 +47,11 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
   **balanceo del arma con la mirada**.
 - **Cuerpo a cuerpo** (`V`/`F` o botón CUCHILLO en móvil): tajada animada con alcance real,
   muerte instantánea y decal de sangre.
+- **Deslizamiento táctico**: agacharse en pleno esprint lanza una embestida baja y rápida
+  (cámara inclinada, polvareda y sonido propios); atraviesa fuego cruzado y esquiva ráfagas.
+- **Placas de blindaje** (máx. 50): botín de escudo azul que absorbe daño antes que la vida;
+  al romperse suena el plomo al suelo y salta el aviso en el HUD. Los élités y los bots
+  blindados las sueltan con más frecuencia.
 - **Recarga con carga eyeectada**: el cargador vacío cae al suelo con física, rebota y queda;
   la carga nueva aparece a mitad de la animación.
 - **Botín** con cajas y botiquines modelados en 3D; suministro garantizado entre oleadas.
@@ -153,6 +158,9 @@ Tres niveles seleccionables en Ajustes (persisten):
 - **Oleadas especiales** (desde la 3, sin jefe): noche cerrada, tormenta, banco de
   niebla, tormenta de arena, escuadrón de tiradores o presa rápida (más bots, más
   veloces). Banner de aviso al empezar.
+- **Oleadas BLINDADOS y VETERANOS**: los BLINDADOS llegan con tinte azul-acero y
+  +40 % de vida (soltan placas al caer); los VETERANOS despliegan más élités y
+  todos se mueven más rápido.
 - **IA táctica**: parte de la escuadra flanquea en vez de cargar en línea recta y
   otros se repliegan a cobertura tras recibir fuego; los agresivos te lanzan
   **granadas** en arco (con aviso en pantalla y fuego amigo entre bots). Bajo el
@@ -215,7 +223,7 @@ Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizab
 `tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **91 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
 puntuación, **carrera (XP y rango)**, daño, pausa, game over, ajustes, calidad, y en móvil emulado:
-los 8 botones, joystick, mirada por arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
+los 9 botones, joystick, mirada por arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
 
 ```sh
 pip install playwright && python -m playwright install chromium
@@ -237,7 +245,7 @@ src/sky.js               cielo procedural con nubes + entorno PBR
 src/player.js            movimiento, colisiones, cámara, vida
 src/weapons.js           rifle + escopeta, hitscan, ADS, WeaponManager
 src/grenades.js          granadas con física y explosión
-src/enemies.js           3 clases de bots con IA (cuerpos GLB)
+src/enemies.js           4 clases de bots con IA + perro y jefe (cuerpos GLB)
 src/pickups.js           botín (munición / vida)
 src/world.js             mapa procedural detallado
 src/fx.js                partículas, explosiones, polvo, casquillos
@@ -248,7 +256,7 @@ src/settings.js          ajustes persistentes y perfiles de calidad
 vendor/                  three.js r170 + addons
 tools_blender_models.py  generador headless de los GLB (Blender 4.3)
 tools_modelview.html     visor de los GLB para comprobación visual
-tools_test.py            batería de pruebas Playwright (77 checks)
+tools_test.py            batería de pruebas Playwright (91 checks)
 .github/workflows/       CI de pruebas
 ```
 

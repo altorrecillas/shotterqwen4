@@ -75,6 +75,9 @@ body {
 }
 #health-wrap { display: flex; align-items: center; gap: 8px; }
 #health-icon { color: #6dff8f; font-size: 20px; text-shadow: 0 0 8px rgba(60,255,120,.5); }
+#health-col { display: flex; flex-direction: column; gap: 3px; }
+#armor-bar { width: 190px; height: 5px; background: rgba(255,255,255,.14); border-radius: 3px; overflow: hidden; }
+#armor-fill { height: 100%; width: 100%; background: linear-gradient(90deg,#3d7bd0,#8ec4ff); border-radius: 3px; transition: width .18s; }
 #health-bar { width: 190px; height: 10px; background: rgba(255,255,255,.14); border-radius: 5px; overflow: hidden; }
 #health-fill { height: 100%; width: 100%; background: linear-gradient(90deg,#37d067,#8dffab); border-radius: 5px; transition: width .18s; }
 #health-num { font-weight: 700; font-size: 18px; text-shadow: 0 1px 3px #000; min-width: 34px; }
@@ -289,7 +292,12 @@ body {
   background:
     radial-gradient(ellipse at 50% 42%, rgba(5,8,11,.18) 30%, rgba(5,8,11,.72) 100%);
   backdrop-filter: none;
+  /* el menú puede ser más alto que la pantalla (móvil en pie o apaisado):
+     se desplaza en vez de cortarse. margin:auto del hijo centra sin
+     recortar el desborde (el truco clásico de flex + overflow) */
+  overflow-y: auto; align-items: flex-start; -webkit-overflow-scrolling: touch;
 }
+#menu .menu-inner { margin: auto; }
 /* game over: la death cam del caído se ve detrás; el panel opaco lleva la legibilidad */
 #gameover.overlay {
   background: radial-gradient(ellipse at 50% 45%, rgba(10,4,4,.15) 30%, rgba(5,3,3,.7) 100%);
@@ -407,7 +415,17 @@ body.editing-touch .tbtn { border-style: dashed; }
 
 @media (max-width: 700px) {
   #health-bar { width: 110px; }
+  #armor-bar { width: 110px; }
   #ammo-num { font-size: 30px; }
   #radar-wrap { width: 96px; height: 96px; }
   .panel { padding: 20px; }
+  /* «SHOTTER DE BARRIO» con nowrap desbordaba la pantalla estrecha:
+     tamaño y spacing reducidos para que el título entero quepa */
+  #title, #title-sm { font-size: clamp(20px, 7.4vw, 44px); letter-spacing: .08em; }
+  #subtitle { letter-spacing: .3em; }
+}
+/* móvil apaisado (poca altura): el título no puede comerse la pantalla */
+@media (max-height: 480px) {
+  #title, #title-sm { font-size: clamp(20px, 8vh, 44px); }
+  #subtitle { margin: 4px 0 18px; }
 }

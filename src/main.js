@@ -245,6 +245,10 @@ const pickups = new Pickups(scene);
 const hud = new HUD();
 const dust = new DustField(scene, Math.floor(170 * quality.particles), 32);
 
+// scratch del raycast de LOS de granada (sin basura por estallido)
+const _nadeLosDir = new THREE.Vector3();
+const _nadeLosTarget = new THREE.Vector3();
+const _nadeLosRC = new THREE.Raycaster();
 const grenades = new Grenades(scene, fx, world.colliders, {
   onDamage: (pos, radius) => {
     for (const e of enemies.enemies) {
@@ -252,6 +256,16 @@ const grenades = new Grenades(scene, fx, world.colliders, {
       // distancia 3D: no debe reventar enemigos a través de tejados
       const d = e.pos.distanceTo(pos);
       if (d > radius) continue;
+      // …ni a través de muros: raycast corto estallido→pecho con los mismos
+      // bloqueadores que usa la IA para su LOS (la metralla no atraviesa hormigón)
+      _nadeLosTarget.copy(e.pos); _nadeLosTarget.y += 1.0;
+      _nadeLosDir.subVectors(_nadeLosTarget, pos);
+      const len = _nadeLosDir.length();
+      if (len > 0.7) {
+        _nadeLosDir.normalize();
+        _nadeLosRC.set(pos, _nadeLosDir, 0.3, len - 0.4);
+        if (_nadeLosRC.intersectObjects(enemies.losBlockers, false).length) continue;
+      }
       const dmg = 150 * (1 - d / radius) + 25;
       applyHit(e, dmg, false, pos);
     }
@@ -561,6 +575,8 @@ const WAVE_MODS = [
   { id: "fog",     name: "BANCO DE NIEBLA" },
   { id: "snipers", name: "ESCUADRÓN DE TIRADORES" },
   { id: "horde",   name: "PRESA RÁPIDA" },
+  { id: "blindados", name: "BLINDADOS" },
+  { id: "veteranos", name: "VETERANOS" },
 ];
 
 function startWave() {
@@ -594,6 +610,15 @@ function startWave() {
       S.toSpawn = Math.min(quality.enemiesCap, Math.round(S.toSpawn * 1.6));
       S.waveTotal = S.toSpawn;
       enemies.waveOpts = { speed: 1.18 };
+      break;
+    case "blindados":
+      // portaplacas extra: +40 % de vida y chaleco azulado visible;
+      // cada baja suelta más material (ver lootK más abajo)
+      enemies.waveOpts = { hpMul: 1.4 };
+      break;
+    case "veteranos":
+      // una oleada entera de élites dorados: puntería y vida por las nubes
+      enemies.waveOpts = { elite: 0.65, speed: 1.08 };
       break;
   }
   world.setRain(rainOn);
@@ -814,6 +839,7 @@ function applyHit(enemy, damage, headshot, point) {
       pickups.drop(enemy.pos.clone(), "ammo");
       pickups.drop(enemy.pos.clone().add(new THREE.Vector3(1.5, 0, 0)), "health");
       pickups.drop(enemy.pos.clone().add(new THREE.Vector3(-1.5, 0, 0)), "dmg2");
+      pickups.drop(enemy.pos.clone().add(new THREE.Vector3(0, 0, 1.5)), "armor");
     } else {
       addXp(xpForKill({ headshot, elite: enemy.elite, streak: S.streak }));
     }
@@ -827,13 +853,23 @@ function applyHit(enemy, damage, headshot, point) {
     const MULTI = ["", "", "DOBLE BAJA", "TRIPLE BAJA", "CUÁDRUPLE BAJA", "MASACRE"];
     const mk = Math.min(S.multiN, MULTI.length - 1);
     if (mk >= 2) hud.multiKill(MULTI[mk] + (S.multiN > 5 ? " ×" + S.multiN : ""));
-    // botín (el élite suelta algo seguro; a veces un cristal de potenciador)
+    // botín (el élite suelta algo seguro; a veces un cristal de potenciador).
+    // la oleada «BLINDADOS» multiplica el botín: los bots con placas sueltas
+    // material para seguir aguantando
+    const lootK = S.modifier?.id === "blindados" ? 1.5 : 1;
     const r = Math.random();
     if (enemy.elite) {
       if (r < 0.35) pickups.drop(enemy.pos, Math.random() < 0.5 ? "dmg2" : "rapid");
-      else pickups.drop(enemy.pos, r < 0.7 ? "ammo" : "health");
-    } else if (r < 0.32) pickups.drop(enemy.pos, "ammo");
-    else if (r < 0.52) pickups.drop(enemy.pos, "health");
+      else {
+        // el élite siempre suelta algo; con «BLINDADOS» suben las placas
+        const p = Math.random();
+        if (p < 0.30 * lootK) pickups.drop(enemy.pos, "armor");
+        else if (p < 0.30 * lootK + 0.42) pickups.drop(enemy.pos, "ammo");
+        else pickups.drop(enemy.pos, "health");
+      }
+    } else if (r < 0.32 * lootK) pickups.drop(enemy.pos, "ammo");
+    else if (r < 0.52 * lootK) pickups.drop(enemy.pos, "health");
+    else if (r < 0.60 * lootK) pickups.drop(enemy.pos, "armor");
   } else {
     headshot ? sfx.headshot() : sfx.hit();
     hud.hitmarker(false);
@@ -921,6 +957,8 @@ function startGame() {
   S.multiN = 0; S.multiTimer = 0;
   cooking = false; cookT = 0;
   if (strike) { scene.remove(strike.g); disposeTree(strike.g); strike = null; }
+  // el helicóptero/suministro de la partida muerta no aterriza en la nueva
+  world.clearAir();
   world.setRain(false); setRain(false);
   world.setSand(false); setSandAudio(false);
   world.setFogBank(false);
@@ -994,6 +1032,7 @@ function setTodSky(v) {
 
 function quitToMenu() {
   S.mode = "menu";
+  S._settingsFrom = null; // sin origen obsoleto: el panel de ajustes del menú nunca vuelve a la pausa
   clearRunTimers(); // sin toasts ni helicópteros fantasma sobre el menú
   // el menú vuelve a la hora dorada del fly-by
   S.tod = 0.7; setTodSky(0.7);
@@ -1009,6 +1048,8 @@ function quitToMenu() {
   enemies.clear();
   pickups.clear();
   grenades.reset();
+  melee.reset();  // el cuchillo no puede quedar colgado sobre el menú
+  world.clearAir();
   document.exitPointerLock?.();
   hideAllOverlays();
   document.getElementById("menu").classList.remove("hidden");
@@ -1036,7 +1077,7 @@ $("btn-board-mobile").addEventListener("click", () => {
   showScoreboard(S._boardOn);
 });
 
-$("btn-settings").addEventListener("click", () => { sfx.click(); hideAllOverlays(); $("settings").classList.remove("hidden"); syncSettingsUI(); });
+$("btn-settings").addEventListener("click", () => { sfx.click(); S._settingsFrom = null; hideAllOverlays(); $("settings").classList.remove("hidden"); syncSettingsUI(); });
 $("btn-pause-settings").addEventListener("click", () => { sfx.click(); hideAllOverlays(); $("settings").classList.remove("hidden"); syncSettingsUI(); S._settingsFrom = "pause"; });
 $("btn-settings-back").addEventListener("click", () => {
   sfx.click();
@@ -1133,8 +1174,14 @@ function applyQuality() {
 }
 
 // ---------------- editor táctil ----------------
+// solo tiene sentido en dispositivos táctiles: en escritorio el botón se
+// ocultaba al arrancar (antes aparecía en AJUSTES y pintaba los botones táctiles)
+if (!isTouchDevice() && !isMobile) $("btn-edit-controls").style.display = "none";
 $("btn-edit-controls").addEventListener("click", () => {
   sfx.click();
+  // recordar de dónde se entró: al guardar, una entrada desde la pausa vuelve
+  // a la pausa (antes el guardado mandaba al menú y abandonaba la partida a medias)
+  S._editFrom = S._settingsFrom === "pause" ? "pause" : "menu";
   hideAllOverlays();
   $("touch-editor").classList.remove("hidden");
   touch.enterEdit();
@@ -1145,8 +1192,15 @@ $("touch-editor-save").addEventListener("click", () => {
   touch.save();
   touch.exitEdit();
   $("touch-editor").classList.add("hidden");
-  S.mode = "menu";
-  $("menu").classList.remove("hidden");
+  if (S._editFrom === "pause") {
+    // se entró desde la pausa: la partida sigue viva, se vuelve a ella
+    S.mode = "paused";
+    $("pause").classList.remove("hidden");
+  } else {
+    S.mode = "menu";
+    $("menu").classList.remove("hidden");
+  }
+  S._editFrom = null;
 });
 
 // ---------------- resize ----------------
@@ -1323,6 +1377,10 @@ function frame() {
       if (kind === "ammo") {
         const w = weapons.active;
         w.reserve = Math.min(w.def.reserveMax, w.reserve + Math.ceil(w.def.magSize * 0.6));
+      } else if (kind === "armor") {
+        // placas de blindaje: absorben daño antes que la vida (tope 50)
+        player.armor = Math.min(player.maxArmor, player.armor + 25);
+        hud.toast("🛡 PLACAS DE BLINDAJE +25");
       } else if (kind === "dmg2") {
         buffs.dmg2 = 15;
         hud.toast("🔥 DAÑO ×2 — 15 s");
@@ -1444,6 +1502,7 @@ function frame() {
     // HUD
     hud.update(dt, {
       health: player.health, maxHealth: player.maxHealth,
+      armor: player.armor, maxArmor: player.maxArmor,
       ammo: weapons.active.ammo, reserve: weapons.active.reserve, reloading: weapons.reloading,
       score: S.score, kills: S.kills,
       spread: weapons.currentSpread(), ads: weapons.active.adsT > 0.5,
@@ -1510,7 +1569,7 @@ boot();
 const DEV_TOOLS = location.search.includes("dev")
   || ["localhost", "127.0.0.1", "[::1]", ""].includes(location.hostname);
 if (DEV_TOOLS) window.__SHOTTER__ = {
-  get state() { return { mode: S.mode, fps: S.fps, score: S.score, kills: S.kills, wave: S.wave, alive: enemies.alive, enemiesTotal: enemies.enemies.length, health: player.health }; },
+  get state() { return { mode: S.mode, fps: S.fps, score: S.score, kills: S.kills, wave: S.wave, alive: enemies.alive, enemiesTotal: enemies.enemies.length, health: player.health, armor: player.armor }; },
   start: startGame,
   pause: pauseGame,
   resume: resumeGame,

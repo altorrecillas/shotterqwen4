@@ -13,6 +13,8 @@ export class HUD {
       killfeed: document.getElementById("killfeed"),
       healthFill: document.getElementById("health-fill"),
       healthNum: document.getElementById("health-num"),
+      armorBar: document.getElementById("armor-bar"),
+      armorFill: document.getElementById("armor-fill"),
       ammoNum: document.getElementById("ammo-num"),
       ammoReserve: document.getElementById("ammo-reserve"),
       weaponName: document.getElementById("weapon-name"),
@@ -30,6 +32,13 @@ export class HUD {
       compass: document.getElementById("compass"),
       pointsPop: document.getElementById("points-pop"),
       scopeVig: document.getElementById("scope-vig"),
+      // cacheados también los que usaban métodos por frame (setBoss/toast/
+      // setBuffs): re-buscar el DOM cada frame era basura gratis
+      bossWrap: document.getElementById("boss-wrap"),
+      bossFill: document.getElementById("boss-fill"),
+      toastEl: document.getElementById("toast"),
+      buffLine: document.getElementById("buff-line"),
+      waveNext: document.getElementById("wave-next"),
     };
     this.radarCtx = this.el.radar.getContext("2d");
     this._hitT = 0;
@@ -40,7 +49,7 @@ export class HUD {
 
   show(on) {
     this.el.hud.classList.toggle("hidden", !on || !settings.hud);
-    document.getElementById("wave-next")?.classList.toggle("hidden", !on);
+    this.el.waveNext?.classList.toggle("hidden", !on);
     this.el.pauseMobile.classList.toggle("hidden", !(on && isTouchDevice()));
     this.el.boardMobile.classList.toggle("hidden", !(on && isTouchDevice()));
   }
@@ -59,6 +68,11 @@ export class HUD {
       : hp > 25 ? "linear-gradient(90deg,#d0a537,#ffe08a)" : "linear-gradient(90deg,#d03737,#ff8a8a)";
     this.el.healthNum.textContent = hp;
     this.el.lowhpVig.classList.toggle("hidden", !(hp > 0 && hp <= 30));
+
+    // blindaje: barra fina azulada sobre la de vida (solo con placas puestas)
+    const ar = Math.max(0, Math.round(state.armor ?? 0));
+    this.el.armorBar.classList.toggle("hidden", ar <= 0);
+    if (ar > 0) this.el.armorFill.style.width = (ar / (state.maxArmor ?? 50) * 100) + "%";
 
     // munición
     this.el.ammoNum.textContent = state.ammo;
@@ -154,7 +168,7 @@ export class HUD {
   }
 
   setWeaponName(name) {
-    document.getElementById("weapon-name").textContent = name;
+    this.el.weaponName.textContent = name;
   }
 
   setGrenades(n) {
@@ -196,14 +210,14 @@ export class HUD {
 
   // barra de vida del jefe (frac 0..1; enraged la pinta en rojo vivo)
   setBoss(frac, enraged = false) {
-    const w = document.getElementById("boss-wrap");
+    const w = this.el.bossWrap;
     w.classList.remove("hidden");
     w.classList.toggle("enraged", enraged);
-    document.getElementById("boss-fill").style.width = Math.max(0, frac * 100) + "%";
+    this.el.bossFill.style.width = Math.max(0, frac * 100) + "%";
   }
 
   hideBoss() {
-    document.getElementById("boss-wrap").classList.add("hidden");
+    this.el.bossWrap.classList.add("hidden");
   }
 
   // lista de enemigos para el radar: buffer reutilizado (sin basura por frame)
@@ -220,7 +234,7 @@ export class HUD {
 
   // aviso breve en el centro (granada enemiga, coloso enfurecido, potenciador)
   toast(text, ms = 2200) {
-    const t = document.getElementById("toast");
+    const t = this.el.toastEl;
     t.textContent = text;
     t.classList.remove("hidden");
     t.style.animation = "none";
@@ -232,7 +246,7 @@ export class HUD {
 
   // potenciadores activos con su cuenta atrás
   setBuffs(dmg2, rapid) {
-    const el = document.getElementById("buff-line");
+    const el = this.el.buffLine;
     if (dmg2 <= 0 && rapid <= 0) { el.classList.add("hidden"); return; }
     const parts = [];
     if (dmg2 > 0) parts.push(`🔥 ×2 DAÑO ${Math.ceil(dmg2)}s`);

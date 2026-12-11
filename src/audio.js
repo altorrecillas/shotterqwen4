@@ -214,7 +214,9 @@ export const sfx = {
   },
   headshot() { tone(1600, 0.06, { gain: 0.32, type: "square", slide: 500 }); tone(2400, 0.08, { gain: 0.2, slide: 1200 }); },
   kill() { tone(700, 0.1, { gain: 0.3, type: "triangle", slide: 1400 }); tone(1050, 0.14, { gain: 0.22, slide: 2100 }); },
-  impact(dist) { noise(0.08, { gain: Math.min(0.35, 0.3 - dist * 0.004), freq: 1400, decay: 0.06 }); },
+  // el gain decae con la distancia pero nunca se vuelve negativo: a
+  // distancia extrema el ramp exponencial cruzaría cero y sonaría MÁS fuerte
+  impact(dist) { noise(0.08, { gain: Math.max(0.02, Math.min(0.35, 0.3 - dist * 0.004)), freq: 1400, decay: 0.06 }); },
   reloadStart() { noise(0.05, { gain: 0.3, freq: 3000, type: "highpass" }); tone(500, 0.05, { gain: 0.15, type: "square" }); },
   // recarga de ametralladora: Metal pesado de caja y carrusel
   mgReloadStart() { noise(0.08, { gain: 0.32, freq: 1800, type: "highpass" }); tone(300, 0.09, { gain: 0.2, type: "square", slide: 160 }); },
@@ -241,6 +243,27 @@ export const sfx = {
   // pasos sobre asfalto/tierra: chapoteo corto con un poco de grava
   jump() { noise(0.08, { gain: 0.12, freq: 800 }); },
   land() { noise(0.12, { gain: 0.25, freq: 400, decay: 0.1 }); },
+  // deslizamiento: rodadura baja con chirrido de ropa/equipo contra el suelo
+  slide() {
+    noise(0.55, { gain: 0.30, freq: 420, decay: 0.5 });
+    noise(0.35, { gain: 0.12, freq: 1600, type: "bandpass", decay: 0.3 });
+    tone(85, 0.4, { gain: 0.22, type: "triangle", slide: 55 });
+  },
+  // impacto contra placas: golpe seco y metálico, distinto del "hurt" de carne
+  armorHit() {
+    noise(0.06, { gain: 0.30, freq: 2400, type: "highpass", decay: 0.05 });
+    tone(520, 0.07, { gain: 0.22, type: "square", slide: 300 });
+    tone(1180, 0.05, { gain: 0.10, type: "triangle", slide: 800 });
+  },
+  // las placas se destrozan: chasquido grave + metralla metálica
+  armorBreak() {
+    noise(0.14, { gain: 0.38, freq: 1500, decay: 0.12 });
+    tone(190, 0.16, { gain: 0.3, type: "triangle", slide: 60 });
+    setTimeout(() => {
+      noise(0.04, { gain: 0.16, freq: 3800, type: "highpass", decay: 0.04 });
+      tone(1500 + Math.random() * 500, 0.06, { gain: 0.08, type: "square", slide: 700 });
+    }, 70);
+  },
   bodyFall(dist) {
     const v = Math.min(0.4, 0.34 - dist * 0.004);
     if (v <= 0.02) return;
@@ -377,6 +400,9 @@ export function startAmbient() {
 export function stopAmbient() {
   // los grillos también: su intervalo no debe seguir dando pitidos en el menú
   crickets(false);
+  // el vendaval de arena tampoco: si mueres o vuelves al menú con el
+  // modificador "sand" activo, su aullido no debe seguir sonando
+  setSandAudio(false);
   // la música también se apaga (el pulso no debe seguir sonando)
   if (music) {
     if (music.pulseTimer) clearInterval(music.pulseTimer);

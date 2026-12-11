@@ -6,6 +6,7 @@ import { resolveDifficulty, settings } from "./settings.js";
 
 const EYE_STAND = 1.62;
 const EYE_CROUCH = 1.05;
+const EYE_SLIDE = 0.72;
 const RADIUS = 0.42;
 const SPEED_WALK = 5.2;
 const SPEED_SPRINT = 8.2;
@@ -15,6 +16,11 @@ const ACCEL = 42;
 const FRICTION = 11;
 const GRAVITY = 22;
 const JUMP_V = 7.4;
+// deslizamiento (slide): agacharse en pleno esprint lanza una embestida baja
+const SLIDE_TIME = 0.95;
+const SLIDE_SPEED = 11.4;
+const SLIDE_CD = 0.9;      // enfriamiento antes de poder volver a deslizar
+const MAX_ARMOR = 50;      // placas de blindaje absorbidas antes que la vida
 
 export class Player {
   constructor(camera, world) {
@@ -32,6 +38,8 @@ export class Player {
     this.eye = EYE_STAND;
     this.health = 100;
     this.maxHealth = 100;
+    this.armor = 0;          // placas de blindaje (absorben antes que la vida)
+    this.maxArmor = MAX_ARMOR;
     this.alive = true;
     this.recoilPitch = 0;
     this.recoilYaw = 0;
@@ -40,7 +48,14 @@ export class Player {
     this.bobPhase = 0;
     this.deathTimer = 0;
     this.roll = 0;
+    // deslizamiento: slideT >= 0 = en pleno slide; slideCd = enfriamiento
+    this.slideT = -1;
+    this.slideCd = 0;
+    this.slideRoll = 0;
+    this._prevCrouch = false;
   }
+
+  get sliding() { return this.slideT >= 0; }
 
   reset(spawn) {
     this.pos.copy(spawn);
@@ -48,6 +63,7 @@ export class Player {
     this.yaw = Math.atan2(-spawn.x, -spawn.z);
     this.pitch = 0;
     this.health = this.maxHealth;
+    this.armor = 0;
     this.alive = true;
     this.crouch = false;
     this.onGround = true;
@@ -62,6 +78,11 @@ export class Player {
     this.landDip = 0;
     this.sprint = false;
     this.ads = false;
+    // el deslizamiento tampoco se hereda
+    this.slideT = -1;
+    this.slideCd = 0;
+    this.slideRoll = 0;
+    this._prevCrouch = false;
     if (this.stepTimer !== undefined) this.stepTimer = 0;
     if (this.heartT !== undefined) this.heartT = 0;
     this.camera.rotation.set(0, 0, 0);
@@ -81,6 +102,19 @@ export class Player {
 
   damage(amount) {
     if (!this.alive) return false;
+    // las placas absorben primero: la vida solo recibe la sobrante
+    if (this.armor > 0) {
+      const absorbed = Math.min(this.armor, amount);
+      this.armor -= absorbed;
+      amount -= absorbed;
+      this.hurtT = 0; // el golpe también reinicia la regeneración
+      if (this.armor <= 0 && this.onArmorBreak) this.onArmorBreak();
+      if (amount <= 0) {
+        this.shake = Math.min(1, this.shake + absorbed * 0.02);
+        sfx.armorHit();
+        return false;
+      }
+    }
     this.health -= amount;
     this.hurtT = 0; // reinicia la regeneración
     this.shake = Math.min(1, this.shake + amount * 0.03);
@@ -128,10 +162,20 @@ export class Player {
       return;
     }
 
-    // --- agacharse ---
+    // --- deslizamiento: agacharse en pleno esprint lanza la embestida baja ---
+    // (flanco de agacharse: en móvil el botón es toggle, en escritorio se pulsa)
+    const crouchEdge = !!input.crouch && !this._prevCrouch;
+    this._prevCrouch = !!input.crouch;
+    this.slideCd = Math.max(0, this.slideCd - dt);
+    if (crouchEdge && this.onGround && !this.ads && this.slideT < 0 && this.slideCd <= 0
+      && Math.hypot(this.vel.x, this.vel.z) > 4.5) {
+      this._startSlide();
+    }
+
+    // --- agacharse (en slide la vista cae aún más y más rápido) ---
     this.crouch = input.crouch;
-    const targetEye = this.crouch ? EYE_CROUCH : EYE_STAND;
-    this.eye += (targetEye - this.eye) * Math.min(1, dt * 12);
+    const targetEye = this.sliding ? EYE_SLIDE : this.crouch ? EYE_CROUCH : EYE_STAND;
+    this.eye += (targetEye - this.eye) * Math.min(1, dt * (this.sliding ? 18 : 12));
 
     // --- velocidad deseada ---
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
@@ -141,21 +185,38 @@ export class Player {
     const wl = Math.hypot(wx, wz);
     if (wl > 1) { wx /= wl; wz /= wl; }
 
-    let speed = SPEED_WALK;
-    this.sprint = input.sprint && !this.ads && !this.crouch && input.moveY > 0.5;
-    if (this.ads) speed = SPEED_ADS;
-    else if (this.crouch) speed = SPEED_CROUCH;
-    else if (this.sprint) speed = SPEED_SPRINT;
-    if (!this.onGround) speed *= 0.85;
+    if (this.sliding) {
+      // el impulso del slide decae con la fricción del deslizamiento;
+      // el jugador solo puede curvarlo un poco con la mirada/movimiento
+      const f = Math.pow(0.45, dt);
+      this.vel.x *= f; this.vel.z *= f;
+      if (wl > 0.05 && this.onGround) {
+        const rate = 4.5;
+        this.vel.x += THREE.MathUtils.clamp(wx * SLIDE_SPEED - this.vel.x, -rate * dt, rate * dt);
+        this.vel.z += THREE.MathUtils.clamp(wz * SLIDE_SPEED - this.vel.z, -rate * dt, rate * dt);
+      }
+      this.sprint = false;
+      this.slideT += dt;
+      // el slide termina solo o al salir del suelo (saltarlo lo cancela abajo)
+      if (this.slideT >= SLIDE_TIME || !this.onGround) this._endSlide();
+    } else {
+      let speed = SPEED_WALK;
+      this.sprint = input.sprint && !this.ads && !this.crouch && input.moveY > 0.5;
+      if (this.ads) speed = SPEED_ADS;
+      else if (this.crouch) speed = SPEED_CROUCH;
+      else if (this.sprint) speed = SPEED_SPRINT;
+      if (!this.onGround) speed *= 0.85;
 
-    const targetVX = wx * speed, targetVZ = wz * speed;
-    const moving = wl > 0.05;
-    const rate = moving ? ACCEL : FRICTION;
-    this.vel.x += THREE.MathUtils.clamp(targetVX - this.vel.x, -rate * dt, rate * dt);
-    this.vel.z += THREE.MathUtils.clamp(targetVZ - this.vel.z, -rate * dt, rate * dt);
+      const targetVX = wx * speed, targetVZ = wz * speed;
+      const moving = wl > 0.05;
+      const rate = moving ? ACCEL : FRICTION;
+      this.vel.x += THREE.MathUtils.clamp(targetVX - this.vel.x, -rate * dt, rate * dt);
+      this.vel.z += THREE.MathUtils.clamp(targetVZ - this.vel.z, -rate * dt, rate * dt);
+    }
 
     // --- salto / gravedad ---
     if (input.jump && this.onGround) {
+      if (this.sliding) this._endSlide(); // saltar corta el deslizamiento
       this.vel.y = JUMP_V;
       this.onGround = false;
       sfx.jump();
@@ -193,9 +254,9 @@ export class Player {
     }
     this.landDip = (this.landDip ?? 0) * Math.pow(0.002, dt); // recupera rápido
 
-    // --- pasos y cabeceo ---
+    // --- pasos y cabeceo (el slide va con su propio chirrido, sin pisadas) ---
     const hspeed = Math.hypot(this.vel.x, this.vel.z);
-    if (this.onGround && hspeed > 1.5) {
+    if (this.onGround && hspeed > 1.5 && !this.sliding) {
       this.bobPhase += dt * hspeed * 1.35;
       this.stepTimer -= dt * hspeed;
       if (this.stepTimer <= 0) {
@@ -208,7 +269,11 @@ export class Player {
     }
 
     // --- cámara ---
-    const bobAmp = this.onGround ? Math.min(1, hspeed / SPEED_WALK) * (this.ads ? 0.25 : 1) * (this.sprint ? 1.6 : 1) : 0;
+    // en slide la vista se desliza liso: apenas cabeceo y una inclinación
+    // hacia la embestida (como una cámara de cine a la altura de la rodilla)
+    const bobAmp = this.onGround
+      ? Math.min(1, hspeed / SPEED_WALK) * (this.ads ? 0.25 : 1) * (this.sprint ? 1.6 : 1) * (this.sliding ? 0.12 : 1)
+      : 0;
     const bobY = Math.sin(this.bobPhase * 2) * 0.035 * bobAmp;
     const bobX = Math.cos(this.bobPhase) * 0.02 * bobAmp;
     // la sacudida respeta el ajuste de accesibilidad (0-100 %)
@@ -219,14 +284,38 @@ export class Player {
     // inclinación al strafe (roll lateral estilo shooter)
     const lateral = this.vel.x * Math.cos(this.yaw) + this.vel.z * Math.sin(this.yaw);
     this.roll += ((-lateral * 0.006) - this.roll) * Math.min(1, dt * 8);
+    // cabra lateral del deslizamiento: se echa hacia el lado de la embestida
+    if (this.sliding) {
+      const rgtX = Math.cos(this.yaw), rgtZ = -Math.sin(this.yaw);
+      const lat = this.vel.x * rgtX + this.vel.z * rgtZ;
+      this.slideRoll += (THREE.MathUtils.clamp(0.085 - lat * 0.007, -0.04, 0.16) - this.slideRoll) * Math.min(1, dt * 10);
+    } else {
+      this.slideRoll *= Math.pow(0.002, dt); // se endereza enseguida al levantarse
+    }
 
     this.camera.rotation.set(
       this.pitch + this.recoilPitch + shY,
       this.yaw + this.recoilYaw + shX,
-      Math.cos(this.bobPhase) * 0.004 * bobAmp + this.roll,
+      Math.cos(this.bobPhase) * 0.004 * bobAmp + this.roll + this.slideRoll,
       "YXZ"
     );
     this.camera.position.set(this.pos.x + bobX * Math.cos(this.yaw), this.pos.y + this.eye + bobY - (this.landDip ?? 0), this.pos.z - bobX * Math.sin(this.yaw));
+  }
+
+  _startSlide() {
+    this.slideT = 0;
+    // el impulso conserviza la dirección actual y sube hasta SLIDE_SPEED
+    const h = Math.hypot(this.vel.x, this.vel.z) || 1;
+    const boost = Math.max(h, SLIDE_SPEED);
+    this.vel.x = (this.vel.x / h) * boost;
+    this.vel.z = (this.vel.z / h) * boost;
+    sfx.slide();
+  }
+
+  _endSlide() {
+    if (this.slideT < 0) return;
+    this.slideT = -1;
+    this.slideCd = SLIDE_CD;
   }
 
   // Dirección forward con la cámara (para disparos)

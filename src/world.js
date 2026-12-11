@@ -526,9 +526,12 @@ export function createWorld(scene, quality) {
     const cars = world._cars;
     if (!cars) return;
     for (const c of cars) {
-      if (c.pos.distanceTo(pos) < 7.5) {
-        sfx.carAlarm(c.pos.distanceTo(pos));
-        c.t = 6; // 6 s de bip-bip con intermitentes
+      const d = c.pos.distanceTo(pos);
+      if (d < 7.5) {
+        sfx.carAlarm(d);
+        c.t = 6; // 6 s de intermitentes…
+        c.alarmD = d;
+        c.beepT = 1.6; // …y el clúster de bips se repite mientras dure
       }
     }
   };
@@ -536,6 +539,12 @@ export function createWorld(scene, quality) {
     for (const c of world._cars || []) {
       if (c.t <= 0 && !c.blinkA.visible) continue;
       c.t -= dt;
+      // el clúster de bips dura ~1,5 s: sin repetición, los intermitentes
+      // seguían 4,5 s en silencio tras el primer disparo de la alarma
+      if (c.t > 0 && (c.beepT = (c.beepT ?? 1.6) - dt) <= 0) {
+        c.beepT = 1.6;
+        sfx.carAlarm(c.alarmD ?? 4);
+      }
       const on = c.t > 0 && (performance.now() % 800) < 400;
       // con visible=false la malla ni entra en el pass transparente
       c.blinkA.visible = on;
@@ -1958,6 +1967,9 @@ export function createWorld(scene, quality) {
 
   // ===== helicóptero de refuerzo (sobrevuelo en las oleadas de jefe) =====
   world.heli = null;
+  // recursos COMPARTIDOS que usa el helicóptero (patines/pértigos): al
+  // desecharlo no hay que liberarlos o todo el mapa tirará del programa GPU
+  const _heliKeep = new Set([metalDark]);
   world.flyHeli = () => {
     if (world.heli) return false;
     const g = new THREE.Group();
@@ -2112,6 +2124,24 @@ export function createWorld(scene, quality) {
       }
     }
   };
+  // limpia el aire: un helicóptero o un suministro en vuelo de la partida
+  // anterior no deben aterrizar en la nueva (startGame/quitToMenu lo llaman)
+  world.clearAir = () => {
+    if (world.heli) {
+      const h = world.heli;
+      scene.remove(h.g, h.hl, h.hl.target, h.hcone);
+      disposeTree(h.g, _heliKeep);
+      if (h.hcone) disposeTree(h.hcone);
+      world.heli = null;
+    }
+    if (world.supply) {
+      const s = world.supply;
+      scene.remove(s.g);
+      disposeTree(s.g); // caja, paracaídas y cuerdas son per-instancia
+      world.supply = null;
+    }
+  };
+
   world.updateHeli = (dt, pp) => {
     const h = world.heli;
     if (!h) return;
@@ -2147,8 +2177,9 @@ export function createWorld(scene, quality) {
     if (h.t >= h.dur) {
       scene.remove(h.g, h.hl, h.hl.target, h.hcone);
       // el helicóptero de refuerzo se construyó para esta pasada: fuera de
-      // escena, fuera de la GPU (la luz y su objetivo no son mesh)
-      disposeTree(h.g);
+      // escena, fuera de la GPU (la luz y su objetivo no son mesh).
+      // `keep` protege el metalDark compartido con el resto del mapa
+      disposeTree(h.g, _heliKeep);
       if (h.hcone) disposeTree(h.hcone);
       world.heli = null;
     }
