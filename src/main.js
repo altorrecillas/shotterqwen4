@@ -91,6 +91,7 @@ scene.environmentIntensity = 0.5;
 const sky = createSky(scene, renderer, { clouds: 1.0 });
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 1500);
 scene.add(camera);
+camera.userData.dyn = true; // la cámara se mueve cada frame: no congelar su matriz
 
 // pase de gradado de color: viñeta + grano + saturación (estilo cinematográfico)
 const GradeShader = {

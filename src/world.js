@@ -452,6 +452,9 @@ export function createWorld(scene, quality) {
   }
   scene.add(sun);
   scene.add(sun.target);
+  // el sol sigue al jugador cada frame (sombras nítidas): nunca congelar
+  sun.userData.dyn = true;
+  sun.target.userData.dyn = true;
   world.sun = sun;
   scene.fog = new THREE.Fog(0xc8d4dc, quality.fogNear, quality.fogFar);
 
@@ -1653,6 +1656,8 @@ export function createWorld(scene, quality) {
   const lampConeGeo = new THREE.ConeGeometry(2.6, 5.4, 20, 1, true);
   function lamp(x, z, rotY) {
     const g = new THREE.Group();
+    // farola derribable: el grupo gira al caerse → no congelar su matriz
+    g.userData.dyn = true;
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 5.6, 8), lampMat);
     pole.position.y = 2.8;
     pole.castShadow = S;
@@ -1987,6 +1992,7 @@ export function createWorld(scene, quality) {
     const wheelMat = new THREE.MeshStandardMaterial({ color: 0x8a2a22, metalness: 0.6, roughness: 0.45 });
     const hinge = new THREE.Group();
     hinge.position.set(BX - BW / 2 - 0.06, 0, BZ + 0.98); // bisagra en el borde sur
+    hinge.userData.dyn = true; // la puerta de la bóveda gira → no congelar
     const door = new THREE.Group();
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 0.98, 0.16, 24), vaultMat);
     disc.rotation.z = Math.PI / 2; // el eje del cilindro apunta a ±X
@@ -3335,6 +3341,7 @@ export function createWorld(scene, quality) {
     const flock = [];
     for (let i = 0; i < BIRDS; i++) {
       const g = new THREE.Group();
+      g.userData.dyn = true; // las bandadas orbitan y aletean → no congelar
       const wl = new THREE.Mesh(wingGeo, birdMat);
       const wr = new THREE.Mesh(wingGeo, birdMat);
       wr.rotation.y = Math.PI;
@@ -3866,6 +3873,14 @@ export function createWorld(scene, quality) {
       if (rep) world.rayTargets[i] = rep;
     }
   }
+
+  // v1.89: congelar las matrices de todo lo estático. Three.js recomponía
+  // la matriz local y global de las ~1.600 mallas del mundo EN CADA frame;
+  // con matrixAutoUpdate = false el traverse queda reducido a unsalto.
+  // Los pocos objetos animados (sol que sigue al jugador, farolas derribables,
+  // puerta del búnker, bandadas) llevan userData.dyn y conservan su update.
+  scene.updateMatrixWorld(true);
+  scene.traverse((o) => { if (!o.userData.dyn) o.matrixAutoUpdate = false; });
 
   return world;
 }
