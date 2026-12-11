@@ -622,6 +622,21 @@ class Enemy {
   }
 
   update(dt, player, camera, world) {
+    // v1.90: culling de sombras por distancia — la pasada de sombras del sol
+    // es de lo más caro del frame y, a más de 60 m, la sombra de un enemigo
+    // apenas se aprecia. Se conmuta solo al cruzar el umbral (las mallas
+    // conservan su valor original para volver a encenderse cerca).
+    if (this.alive) {
+      const want = this.pos.distanceToSquared(player.pos) < 3600;
+      if (this._shadowWant !== want) {
+        this._shadowWant = want;
+        if (!this._shadowOrig) {
+          this._shadowOrig = [];
+          this.group.traverse((o) => { if (o.isMesh) this._shadowOrig.push([o, o.castShadow]); });
+        }
+        for (const [o, v] of this._shadowOrig) o.castShadow = want ? v : false;
+      }
+    }
     if (!this.alive) {
       // muerte: el cuerpo se tumba en una dirección aleatoria
       this.dying += dt;
