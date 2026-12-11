@@ -2,17 +2,38 @@
 import { settings, loadTouchLayout, saveTouchLayout } from "./settings.js";
 import { sfx } from "./audio.js";
 
-// Posiciones por defecto como fracción del viewport (centro del botón), mano derecha
+// Iconos SVG (24×24, trazo redondeado): nítidos a cualquier tamaño y
+// consistentes en todas las plataformas — los glifos Unicode se veían
+// distintos en cada SO y el texto se hacía ilegible en botones pequeños
+const SVG = (inner) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+const ICONS = {
+  fire: SVG(`<circle cx="12" cy="12" r="6.2"/><path d="M12 1.8v3.4M12 18.8v3.4M1.8 12h3.4M18.8 12h3.4"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/>`),
+  ads: SVG(`<path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5"/><circle cx="12" cy="12" r="2.1"/><path d="M12 7.4v1.8M12 14.8v1.8M7.4 12h1.8M14.8 12h1.8"/>`),
+  jump: SVG(`<path d="M12 16.5V4.5M6.8 9.7 12 4.5l5.2 5.2M5.5 20.5h13"/>`),
+  reload: SVG(`<path d="M20.4 12a8.4 8.4 0 1 1-2.5-6"/><path d="M20.6 3.4v4.4h-4.4"/>`),
+  crouch: SVG(`<path d="M12 4.5v12.6M6.8 11.9 12 17.1l5.2-5.2M5.5 20.5h13"/>`),
+  sprint: SVG(`<path d="M5.5 5.5 12 12l-6.5 6.5M12.5 5.5 19 12l-6.5 6.5"/>`),
+  wpn: SVG(`<path d="M3.5 8.5h13M13.5 5l3.5 3.5-3.5 3.5M20.5 15.5h-13M10.5 12 7 15.5l3.5 3.5"/>`),
+  grenade: SVG(`<circle cx="12" cy="14.6" r="5.7"/><path d="M10.3 6.9h3.4l.6 2.3H9.7z"/><path d="M13.7 7.6 17 5.2"/><circle cx="8" cy="4.6" r="1.7"/>`),
+  melee: SVG(`<path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5M7.2 10.2 10.2 7.2M13.8 7.2 16.8 10.2"/>`),
+};
+
+// Posiciones por defecto como fracción del viewport (centro del botón), mano
+// derecha. Cluster en abanico tipo CODM/PUBG: el disparo manda (1.6× el resto,
+// como recomiendan las guías de competitivos), el resto orbita en arco hacia
+// la esquina inferior derecha; el esprint vive junto al joystick (pulgar de
+// movimiento). Los tamaños siguen la regla 120-150 % para los de uso frecuente.
 const DEFAULT_BUTTONS = [
-  { id: "fire",   label: "DISPARAR",  ico: "◎", x: 0.875, y: 0.66, size: 96, opacity: 0.8, hidden: false },
-  { id: "ads",    label: "APUNTAR",   ico: "⊕", x: 0.72,  y: 0.78, size: 62, opacity: 0.7, hidden: false },
-  { id: "jump",   label: "SALTAR",    ico: "⤒", x: 0.9,   y: 0.44, size: 58, opacity: 0.7, hidden: false },
-  { id: "reload", label: "RECARGA",   ico: "↻", x: 0.735, y: 0.55, size: 56, opacity: 0.7, hidden: false },
-  { id: "crouch", label: "AGACHAR",   ico: "▼", x: 0.615, y: 0.87, size: 56, opacity: 0.7, hidden: false },
-  { id: "sprint", label: "ESPRINT",   ico: "»", x: 0.295, y: 0.87, size: 56, opacity: 0.7, hidden: false },
-  { id: "wpn",    label: "ARMA",      ico: "⭦", x: 0.6,   y: 0.62, size: 52, opacity: 0.65, hidden: false },
-  { id: "grenade",label: "GRENA",     ico: "◉", x: 0.615, y: 0.44, size: 52, opacity: 0.65, hidden: false },
-  { id: "melee",  label: "CUCHILLO",  ico: "⚔", x: 0.79,  y: 0.47, size: 52, opacity: 0.65, hidden: false },
+  { id: "fire",   label: "DISPARAR",  ico: "◎", svg: ICONS.fire,     x: 0.868, y: 0.660, size: 112, opacity: 0.85, hidden: false },
+  { id: "ads",    label: "APUNTAR",   ico: "⊕", svg: ICONS.ads,      x: 0.712, y: 0.800, size: 76,  opacity: 0.75, hidden: false },
+  { id: "jump",   label: "SALTAR",    ico: "⤒", svg: ICONS.jump,     x: 0.912, y: 0.415, size: 70,  opacity: 0.72, hidden: false },
+  { id: "reload", label: "RECARGA",   ico: "↻", svg: ICONS.reload,   x: 0.720, y: 0.505, size: 62,  opacity: 0.70, hidden: false },
+  { id: "crouch", label: "AGACHAR",   ico: "▼", svg: ICONS.crouch,   x: 0.612, y: 0.845, size: 62,  opacity: 0.70, hidden: false },
+  { id: "sprint", label: "ESPRINT",   ico: "»", svg: ICONS.sprint,   x: 0.300, y: 0.850, size: 62,  opacity: 0.70, hidden: false },
+  { id: "wpn",    label: "ARMA",      ico: "⭦", svg: ICONS.wpn,      x: 0.585, y: 0.585, size: 60,  opacity: 0.68, hidden: false },
+  { id: "grenade",label: "GRENA",     ico: "◉", svg: ICONS.grenade,  x: 0.598, y: 0.372, size: 60,  opacity: 0.68, hidden: false },
+  { id: "melee",  label: "CUCHILLO",  ico: "⚔", svg: ICONS.melee,    x: 0.798, y: 0.398, size: 60,  opacity: 0.68, hidden: false },
 ];
 
 const JOY_DEFAULT = { x: 0.16, y: 0.7, radius: 62 };
@@ -78,13 +99,16 @@ export class TouchControls {
     ui.appendChild(this.joyBase);
     ui.appendChild(this.joyStick);
 
-    // botones
+    // botones: solo icono (los textos táctiles ensuciaban el botón y se leían
+    // fatal en tamaños pequeños); la etiqueta vive en aria-label
     this.btnEls = {};
     for (const b of this.buttons) {
       const el = document.createElement("div");
-      el.className = "tbtn";
+      el.className = "tbtn" + (b.id === "fire" ? " tbtn-fire" : "");
       el.id = "tb-" + b.id;
-      el.innerHTML = `<span class="ico">${b.ico}</span><span>${b.label}</span>`;
+      el.innerHTML = b.svg || `<span class="ico">${b.ico}</span><span>${b.label}</span>`;
+      el.setAttribute("role", "button");
+      el.setAttribute("aria-label", b.label);
       ui.appendChild(el);
       this.btnEls[b.id] = el;
     }
@@ -100,11 +124,14 @@ export class TouchControls {
     for (const b of this.buttons) {
       const el = this.btnEls[b.id];
       el.style.width = el.style.height = b.size + "px";
-      el.style.left = (b.x * w - b.size / 2) + "px";
-      el.style.top = (b.y * h - b.size / 2) + "px";
+      // clamp: ningún botón puede salirse de la pantalla (notch, gestos del SO)
+      const half = b.size / 2 + 6;
+      const cx = Math.min(Math.max(b.x * w, half), w - half);
+      const cy = Math.min(Math.max(b.y * h, half), h - half);
+      el.style.left = (cx - b.size / 2) + "px";
+      el.style.top = (cy - b.size / 2) + "px";
       el.style.opacity = b.opacity;
       el.style.display = b.hidden && !this.editing ? "none" : "flex";
-      el.style.fontSize = Math.max(9, b.size * 0.14) + "px";
     }
     // zona de joystick
     if (settings.fixedjoy) {

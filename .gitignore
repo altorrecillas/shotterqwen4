@@ -14,3 +14,5 @@ shots/
 Thumbs.db
 # artefactos sueltos de ejecuciones
 /[0-9][0-9]*/
+# herramienta personal de subida a GitHub: vive en el equipo, nunca en el repo
+subir_proyecto_a_github.sh
