@@ -914,11 +914,13 @@ def run_desktop(browser, url, shots):
 
     # v1.87: presupuesto de draw calls — el decorado estático (fachadas,
     # trastos, cables, troncos) se fusiona en lotes; antes del merge el
-    # menú tenía 3360 meshes. El margen cubre la variación del rng.
+    # menú tenía 3360 meshes. v1.88: los clones GLB se fusionan en celdas
+    # de rejilla de 24 m (un solo lote gigante rompía el frustum culling y
+    # duplicaba el coste por frame), así que el umbral es algo más holgado.
     mesh_n = page.evaluate("""(() => {
       let m = 0; __SHOTTER__.scene.traverse(o => { if (o.isMesh) m++; }); return m;
     })()""")
-    check("presupuesto de meshes (decorado fusionado)", mesh_n < 1900, f"meshes={mesh_n}")
+    check("presupuesto de meshes (decorado fusionado)", mesh_n < 2000, f"meshes={mesh_n}")
 
     # v1.88: tras fusionar los clones GLB, todos los rayTargets del mundo
     # (blancos de bala) siguen vivos en la escena — ningún puntero colgado

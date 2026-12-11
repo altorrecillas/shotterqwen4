@@ -3839,10 +3839,27 @@ export function createWorld(scene, quality) {
   mergeStatic(wireMeshes);
 
   // v1.88: los clones GLB estáticos (cajas, aires, contenedores, puestos,
-  // barriles y basureros) se funden por material; world.rayTargets se
-  // redirige a las mallas fusionadas para que las balas sigan impactando
+  // barriles y basureros) se funden por material EN CELDAS DE REJILLA de
+  // 24 m. Un único lote con todos los props de la ciudad tenía un volumen
+  // mínimo gigante: el frustum culling y el culling de sombras dejaban de
+  // recortarlo y se procesaba toda la geometría cada frame (fps a la mitad
+  // en SwiftShader). Con celdas, el culling vuelve a funcionar por zona y
+  // las draw calls siguen muy por debajo de las sueltas. world.rayTargets
+  // se redirige a las mallas fusionadas para que las balas sigan impactando.
+  const PROP_CELL = 24;
+  const propBuckets = new Map();
+  for (const list of propClones.values()) {
+    for (const m of list) {
+      m.updateWorldMatrix(true, false);
+      const e = m.matrixWorld.elements;
+      const key = `${Math.floor(e[12] / PROP_CELL)},${Math.floor(e[14] / PROP_CELL)}`;
+      let bucket = propBuckets.get(key);
+      if (!bucket) propBuckets.set(key, bucket = []);
+      bucket.push(m);
+    }
+  }
   const propPairs = new Map();
-  for (const list of propClones.values()) mergeStatic(list, null, propPairs);
+  for (const bucket of propBuckets.values()) mergeStatic(bucket, null, propPairs);
   if (propPairs.size) {
     for (let i = 0; i < world.rayTargets.length; i++) {
       const rep = propPairs.get(world.rayTargets[i]);

@@ -239,9 +239,11 @@ Perfiles *automática / baja / media / alta / extrema* (sombras 1–4K, bloom, M
 **Optimización v1.87–v1.88**: el decorado estático se **fusiona en lotes** al construir el
 mundo — fachadas (escaleras de incendios y bajantes), trastos de calle, cables y troncos de
 palmera (v1.87), y los **clones GLB** de cajas, aires, contenedores, puestos, barriles y
-basureros con sus bolsas y cartones (v1.88): de ~3.360 a ~1.630 mallas en el menú
-(**−52 % de draw calls**) con **idéntico aspecto** — misma geometría y mismos materiales,
-transformaciones horneadas; los blancos de bala (`rayTargets`) se redirigen a las mallas
+basureros con sus bolsas y cartones (v1.88): de ~3.360 a ~1.900 mallas en el menú
+(**−43 % de draw calls**) con **idéntico aspecto** — misma geometría y mismos materiales,
+transformaciones horneadas. Los clones GLB se fusionan **en celdas de rejilla de 24 m**
+para no perder el frustum culling (un lote único de la ciudad obligaba a procesar toda la
+geometría cada frame); los blancos de bala (`rayTargets`) se redirigen a las mallas
 fusionadas.
 
 ## Modelos 3D (Blender)
