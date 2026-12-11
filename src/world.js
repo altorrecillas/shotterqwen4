@@ -2637,42 +2637,115 @@ export function createWorld(scene, quality) {
     world.cats = [];
     const _catPuff = new THREE.Vector3(); // scratch: scares sin basura por frame
     {
-      const furMats = [0x2e2a26, 0x8a6f52, 0x6e6e70].map((c) =>
-        new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 }));
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xc8e060 });
+      // textura de pelo por capa (v1.86): listas de caballa + ruido de pelaje.
+      // El bug de la v1.85-: makeCat se llamaba sin índice de capa y
+      // furMats[NaN] dejaba el gato con el material blanco por defecto.
+      const furTex = (base) => canvasTexture(128, (g, s) => {
+        g.fillStyle = base;
+        g.fillRect(0, 0, s, s);
+        g.strokeStyle = "rgba(0,0,0,0.5)";
+        g.lineWidth = 3;
+        for (let i = 0; i < 8; i++) {            // listas de caballa onduladas
+          const x = (i + 0.5) * s / 8;
+          g.beginPath();
+          g.moveTo(x, -4);
+          for (let y = 0; y <= s + 4; y += 6) g.lineTo(x + Math.sin(y * 0.22 + i * 1.7) * 4, y);
+          g.stroke();
+        }
+        noiseOn(g, s, 0.14, 30, 235, 0.7);       // pelaje
+      });
+      const furMats = [
+        new THREE.MeshStandardMaterial({ map: furTex("#33302b"), roughness: 0.95 }), // negro humo
+        new THREE.MeshStandardMaterial({ map: furTex("#96794f"), roughness: 0.95 }), // atigrado
+        new THREE.MeshStandardMaterial({ map: furTex("#63656b"), roughness: 0.95 }), // gris
+      ];
+      const innerEarMat = new THREE.MeshStandardMaterial({ color: 0xc98f88, roughness: 0.9 });
+      const noseMat = new THREE.MeshStandardMaterial({ color: 0xb06a62, roughness: 0.6 });
+      const irisMat = new THREE.MeshBasicMaterial({ color: 0xc8e060 });
+      const pupilMat = new THREE.MeshBasicMaterial({ color: 0x141210 });
       const makeCat = (x, z, fi) => {
         const g = new THREE.Group();
         const m = furMats[fi % furMats.length];
-        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.22, 3, 8), m);
-        body.rotation.z = Math.PI / 2; body.position.y = 0.16; body.castShadow = S;
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), m);
-        head.position.set(0.2, 0.24, 0);
-        const earGeo = new THREE.ConeGeometry(0.03, 0.06, 5);
-        const e1 = new THREE.Mesh(earGeo, m); e1.position.set(0.18, 0.32, 0.04);
-        const e2 = new THREE.Mesh(earGeo, m); e2.position.set(0.18, 0.32, -0.04);
-        const eyeGeo = new THREE.SphereGeometry(0.012, 6, 5);
-        const y1 = new THREE.Mesh(eyeGeo, eyeMat); y1.position.set(0.26, 0.25, 0.03);
-        const y2 = new THREE.Mesh(eyeGeo, eyeMat); y2.position.set(0.26, 0.25, -0.03);
-        const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.26, 6), m);
-        tail.position.set(-0.24, 0.24, 0); tail.rotation.z = 0.7;
-        const legGeo = new THREE.CylinderGeometry(0.018, 0.015, 0.13, 5);
+        // tronco: cápsula + pecho y grupa para el volumen
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.2, 4, 10), m);
+        body.rotation.z = Math.PI / 2; body.position.y = 0.17; body.castShadow = S;
+        const chest = new THREE.Mesh(new THREE.SphereGeometry(0.096, 10, 8), m);
+        chest.position.set(0.11, 0.175, 0); chest.scale.set(1, 1.05, 0.92); chest.castShadow = S;
+        const hip = new THREE.Mesh(new THREE.SphereGeometry(0.092, 10, 8), m);
+        hip.position.set(-0.11, 0.17, 0); hip.scale.set(1.05, 1, 0.94); hip.castShadow = S;
+        // cabeza, morro y nariz
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.078, 12, 10), m);
+        head.position.set(0.21, 0.26, 0); head.scale.set(1, 0.95, 0.95); head.castShadow = S;
+        const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), m);
+        muzzle.position.set(0.268, 0.235, 0); muzzle.scale.set(1.15, 0.8, 1.15);
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), noseMat);
+        nose.position.set(0.306, 0.246, 0);
+        // orejas con orejeta rosa dentro
+        const earGeo = new THREE.ConeGeometry(0.032, 0.068, 6);
+        const inGeo = new THREE.ConeGeometry(0.017, 0.042, 6);
+        const ears = [];
+        for (const sz of [1, -1]) {
+          const e = new THREE.Mesh(earGeo, m);
+          e.position.set(0.188, 0.345, 0.042 * sz); e.rotation.z = -0.14;
+          const iN = new THREE.Mesh(inGeo, innerEarMat);
+          iN.position.set(0.196, 0.338, 0.042 * sz); iN.rotation.z = -0.14;
+          ears.push(e, iN);
+        }
+        // ojos: iris verde con pupila vertical negra
+        const eyeGeo = new THREE.SphereGeometry(0.016, 8, 6);
+        const pupGeo = new THREE.SphereGeometry(0.0085, 6, 5);
+        const eyes = [];
+        for (const sz of [1, -1]) {
+          const ir = new THREE.Mesh(eyeGeo, irisMat);
+          ir.position.set(0.262, 0.272, 0.036 * sz);
+          const pu = new THREE.Mesh(pupGeo, pupilMat);
+          pu.position.set(0.2745, 0.272, 0.0385 * sz); pu.scale.set(0.5, 1.25, 0.7);
+          eyes.push(ir, pu);
+        }
+        // cola de 3 articulaciones en cadena: gruesa en la base y con rizo
+        // estable en "signo de interrogación" (la animación lo ondula encima)
+        const tailJoints = [];
+        let prev = new THREE.Group();
+        prev.position.set(-0.19, 0.23, 0);
+        prev.rotation.z = 0.35;                   // alzada desde la grupa
+        g.add(prev);
+        const segH = [0.13, 0.12, 0.10];
+        const segR = [[0.026, 0.022], [0.022, 0.016], [0.016, 0.008]];
+        for (let i = 0; i < 3; i++) {
+          const joint = new THREE.Group();
+          if (i > 0) joint.position.y = segH[i - 1];   // pivote en la cima del tramo previo
+          const seg = new THREE.Mesh(
+            new THREE.CylinderGeometry(segR[i][0], segR[i][1], segH[i], 6), m);
+          seg.position.y = segH[i] / 2;
+          joint.add(seg);
+          prev.add(joint);
+          tailJoints.push(joint);
+          prev = joint;
+        }
+        // patas con almohadilla (el grupo pivota en la cadera)
+        const legGeo = new THREE.CylinderGeometry(0.017, 0.014, 0.12, 6);
+        const pawGeo = new THREE.SphereGeometry(0.02, 7, 6);
         const legs = [];
-        for (const [lx, lz] of [[0.12, 0.05], [0.12, -0.05], [-0.12, 0.05], [-0.12, -0.05]]) {
-          const l = new THREE.Mesh(legGeo, m);
-          l.position.set(lx, 0.065, lz);
+        for (const [lx, lz] of [[0.12, 0.052], [0.12, -0.052], [-0.12, 0.052], [-0.12, -0.052]]) {
+          const l = new THREE.Group();
+          l.position.set(lx, 0.125, lz);
+          const shaft = new THREE.Mesh(legGeo, m); shaft.position.y = -0.06; shaft.castShadow = S;
+          const paw = new THREE.Mesh(pawGeo, m);
+          paw.position.set(0.01, -0.115, 0); paw.scale.set(1.25, 0.7, 1);
+          l.add(shaft, paw);
           legs.push(l); g.add(l);
         }
-        g.add(body, head, e1, e2, y1, y2, tail);
+        g.add(body, chest, hip, head, muzzle, nose, ...ears, ...eyes);
         g.position.set(x, 0, z);
         scene.add(g);
         world.cats.push({
-          g, tail, legs,
+          g, legs, tailJoints,
           dir: Math.random() * Math.PI * 2,
           speed: 0, restT: 1 + Math.random() * 3,
           home: new THREE.Vector2(x, z),
         });
       };
-      makeCat(-6, 0.5); makeCat(9, -1); makeCat(-14, 1.5);
+      makeCat(-6, 0.5, 0); makeCat(9, -1, 1); makeCat(-14, 1.5, 2);
       // el gato huye: update por frame (el jugador llega por parámetro)
       const inCollider = (x, z) => {
         for (const c of world.colliders) {
@@ -2725,10 +2798,19 @@ export function createWorld(scene, quality) {
               _catPuff.set(g.position.x, 0, g.position.z);
               world.scarePigeons(_catPuff, 3);
             }
-            // trote: las patas bailan y la cola ondula
+            // trote: las patas bailan
             const t = performance.now() * 0.001 * (c.speed * 6);
             for (let i = 0; i < 4; i++) c.legs[i].rotation.z = Math.sin(t + i * 1.7) * 0.5;
-            c.tail.rotation.x = Math.sin(t * 0.6) * 0.3;
+          }
+          // la cola ondula también en reposo (más lenta); al parar, las patas
+          // vuelven suavemente a su sitio
+          const tt = performance.now() * 0.001 * (1.2 + c.speed * 5);
+          if (c.speed === 0) for (let i = 0; i < 4; i++) c.legs[i].rotation.z *= 0.85;
+          const amp = 0.08 + c.speed * 0.06;
+          for (let i = 0; i < 3; i++) {
+            c.tailJoints[i].rotation.x = Math.sin(tt * 0.7 - i * 0.8) * amp;
+            // rizo estable hacia atrás + ondula por fases (más fuerte al trote)
+            c.tailJoints[i].rotation.z = 0.42 + Math.cos(tt * 0.5 - i * 0.6) * amp * 0.5;
           }
           g.rotation.y = -c.dir;
         }

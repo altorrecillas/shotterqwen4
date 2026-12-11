@@ -831,6 +831,9 @@ def run_desktop(browser, url, shots):
 
     # daño al jugador y vignette (asegurar partida viva)
     ensure_playing(page)
+    # el jugador pudo recoger una placa al azar durante la prueba (la armadura
+    # absorbe antes que la vida y descuadra la cuenta): para este check fuera
+    page.evaluate("__SHOTTER__.player.armor = 0")
     hp_before = page.evaluate("__SHOTTER__.state.health")
     page.evaluate("__SHOTTER__.player.damage(30)")
     page.wait_for_timeout(300)
@@ -839,6 +842,7 @@ def run_desktop(browser, url, shots):
 
     # regeneración arcade: pasados 4.5 s de juego sin daño, la vida sube
     # (sondeado: con render lento los 4.5 s de juego son 15-20 s reales)
+    page.evaluate("__SHOTTER__.player.armor = 0")
     page.evaluate("__SHOTTER__.player.damage(30)")
     hp_dmg = page.evaluate("__SHOTTER__.state.health")
     hp_reg = hp_dmg

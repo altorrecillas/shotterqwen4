@@ -197,8 +197,11 @@ Tres niveles seleccionables en Ajustes (persisten):
   banco de niebla apenas se comprometen a distancia.
 - **Voces de combate**: aviso al descubrirte, grito de acometida del escopetero a
   quemarropa, gruñidos al recibir impactos y grito ahogado al caer.
-- **Barrio vivo**: gatos que huyen (y espantan palomas), palomas que despegan a
-  tiro limpia, puestos de mercado, sacos de arena como cobertura, papeles que
+- **Barrio vivo**: tres gatos callejeros con pelaje procedural atigrado, orejas
+  con interior rosa, ojos con pupila vertical y cola en rizo (v1.86; antes salían
+  blancos por un índice de capa perdido), que huyen al acercarse y espantan
+  palomas; palomas que despegan a tiro limpia, puestos de mercado, sacos de arena
+  como cobertura, papeles que
   arrastra el viento, fuegos lejanos que arden tras los bloques, helicóptero que
   sobrevuela de vez en cuando, letreros de neón que titilan de noche y alarmas de
   coche cuando revienta algo cerca.
