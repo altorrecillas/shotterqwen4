@@ -35,7 +35,7 @@ export function setVolume(v) {
   if (master) master.gain.value = v / 100;
 }
 
-function noise(dur, { gain = 0.5, freq = 2000, type = "lowpass", q = 0.7, decay = null, attack = 0.001 } = {}) {
+function noise(dur, { gain = 0.5, freq = 2000, type = "lowpass", q = 0.7, decay = null, attack = 0.001, pos = null } = {}) {
   if (!ensure()) return;
   const t = ctx.currentTime;
   const src = ctx.createBufferSource();
@@ -47,12 +47,12 @@ function noise(dur, { gain = 0.5, freq = 2000, type = "lowpass", q = 0.7, decay 
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(gain, t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + (decay ?? dur));
-  src.connect(f); f.connect(g); g.connect(master);
+  src.connect(f); f.connect(g); g.connect(pos ? pannerFor(pos) : master);
   src.start(t, Math.random() * 1.5);
   src.stop(t + dur + 0.05);
 }
 
-function tone(freq, dur, { gain = 0.3, type = "sine", slide = null, attack = 0.002 } = {}) {
+function tone(freq, dur, { gain = 0.3, type = "sine", slide = null, attack = 0.002, pos = null } = {}) {
   if (!ensure()) return;
   const t = ctx.currentTime;
   const o = ctx.createOscillator();
@@ -62,8 +62,42 @@ function tone(freq, dur, { gain = 0.3, type = "sine", slide = null, attack = 0.0
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(gain, t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g); g.connect(master);
+  o.connect(g); g.connect(pos ? pannerFor(pos) : master);
   o.start(t); o.stop(t + dur + 0.05);
+}
+
+// ---- audio posicional (v1.87) ----
+// Cada sonido con coordenada de mundo pasa por un PannerNode HRTF, y el
+// oyente se actualiza cada frame desde la cámara (updateListener): los
+// disparos, pasos, explosiones, aves y voces se perciben con dirección e
+// elevación reales. Sin pos el sonido queda 2D (armas del jugador, UI).
+function setPos(node, pos) {
+  if (node.positionX) {
+    node.positionX.value = pos.x; node.positionY.value = pos.y; node.positionZ.value = pos.z;
+  } else node.setPosition(pos.x, pos.y, pos.z);
+}
+function pannerFor(pos) {
+  const p = ctx.createPanner();
+  p.panningModel = "HRTF";
+  p.distanceModel = "inverse";
+  p.refDistance = 9;      // cerca no atenúa; el decaído lo marca el rolloff
+  p.maxDistance = 220;
+  p.rolloffFactor = 0.8;
+  setPos(p, pos);
+  p.connect(master);
+  return p;
+}
+export function updateListener(pos, fwd, up) {
+  if (!ctx) return;
+  const l = ctx.listener;
+  if (l.positionX) {
+    l.positionX.value = pos.x; l.positionY.value = pos.y; l.positionZ.value = pos.z;
+    l.forwardX.value = fwd.x; l.forwardY.value = fwd.y; l.forwardZ.value = fwd.z;
+    l.upX.value = up ? up.x : 0; l.upY.value = up ? up.y : 1; l.upZ.value = up ? up.z : 0;
+  } else {
+    l.setPosition(pos.x, pos.y, pos.z);
+    l.setOrientation(fwd.x, fwd.y, fwd.z, up ? up.x : 0, up ? up.y : 1, up ? up.z : 0);
+  }
 }
 
 export const sfx = {
@@ -91,42 +125,42 @@ export const sfx = {
     setTimeout(() => tone(420, dur * 0.5, { gain: 0.09, type: "sawtooth", slide: 1400 }), dur * 480);
   },
   // pasos del enemigo: pisada grave con botas, a distancia (0..1 de ganancia)
-  enemyStep(vol = 0.3) {
+  enemyStep(vol = 0.3, pos = null) {
     if (vol <= 0.01) return;
-    noise(0.06, { gain: 0.12 * vol, freq: 240 + Math.random() * 90, decay: 0.05 });
-    noise(0.035, { gain: 0.05 * vol, freq: 1300 + Math.random() * 500, type: "bandpass", q: 1.2, decay: 0.03 });
+    noise(0.06, { gain: 0.12 * vol, freq: 240 + Math.random() * 90, decay: 0.05, pos });
+    noise(0.035, { gain: 0.05 * vol, freq: 1300 + Math.random() * 500, type: "bandpass", q: 1.2, decay: 0.03, pos });
   },
   // pasas del perro: uñas de quitina contra el asfalto (rasguño doble y rápido)
-  dogStep(vol = 0.3) {
+  dogStep(vol = 0.3, pos = null) {
     if (vol <= 0.01) return;
-    noise(0.04, { gain: 0.11 * vol, freq: 1900 + Math.random() * 700, type: "bandpass", q: 2.2, decay: 0.035 });
-    setTimeout(() => noise(0.03, { gain: 0.06 * vol, freq: 2400 + Math.random() * 600, type: "bandpass", q: 2.5, decay: 0.025 }), 40 + Math.random() * 30);
+    noise(0.04, { gain: 0.11 * vol, freq: 1900 + Math.random() * 700, type: "bandpass", q: 2.2, decay: 0.035, pos });
+    setTimeout(() => noise(0.03, { gain: 0.06 * vol, freq: 2400 + Math.random() * 600, type: "bandpass", q: 2.5, decay: 0.025, pos }), 40 + Math.random() * 30);
   },
   // batido de alas de paloma: tres aletazos de ruido corto
-  flap(vol = 0.4) {
+  flap(vol = 0.4, pos = null) {
     if (vol <= 0.02) return;
     for (let i = 0; i < 3; i++) {
-      setTimeout(() => noise(0.04, { gain: 0.07 * vol, freq: 500 + Math.random() * 250, decay: 0.04 }), i * 95);
+      setTimeout(() => noise(0.04, { gain: 0.07 * vol, freq: 500 + Math.random() * 250, decay: 0.04, pos }), i * 95);
     }
   },
   // maullido del gato del barrio: garrotillo breve con dos registros
-  catMeow(vol = 0.5) {
+  catMeow(vol = 0.5, pos = null) {
     if (vol <= 0.02) return;
     const g = 0.12 * vol;
-    tone(620, 0.16, { gain: g, type: "sawtooth", slide: 880 });
-    setTimeout(() => tone(840, 0.22, { gain: g * 0.8, type: "sawtooth", slide: 420 }), 140);
+    tone(620, 0.16, { gain: g, type: "sawtooth", slide: 880, pos });
+    setTimeout(() => tone(840, 0.22, { gain: g * 0.8, type: "sawtooth", slide: 420, pos }), 140);
   },
   // gruñido al recibir un impacto (esfuerzo breve y grave)
-  grunt() {
-    tone(140 + Math.random() * 40, 0.12, { gain: 0.16, type: "sawtooth", slide: 90 });
-    noise(0.08, { gain: 0.08, freq: 700, decay: 0.07 });
+  grunt(pos = null) {
+    tone(140 + Math.random() * 40, 0.12, { gain: 0.16, type: "sawtooth", slide: 90, pos });
+    noise(0.08, { gain: 0.08, freq: 700, decay: 0.07, pos });
   },
   // grito de caída: sílaba grave que se quiebra y se apaga
-  deathCry() {
+  deathCry(pos = null) {
     const f = 200 + Math.random() * 60;
-    tone(f, 0.16, { gain: 0.2, type: "sawtooth", slide: f * 1.5, attack: 0.02 });
-    tone(f * 1.4, 0.4, { gain: 0.16, type: "sawtooth", slide: f * 0.5, attack: 0.04 });
-    noise(0.3, { gain: 0.06, freq: 500, decay: 0.28, attack: 0.08 });
+    tone(f, 0.16, { gain: 0.2, type: "sawtooth", slide: f * 1.5, attack: 0.02, pos });
+    tone(f * 1.4, 0.4, { gain: 0.16, type: "sawtooth", slide: f * 0.5, attack: 0.04, pos });
+    noise(0.3, { gain: 0.06, freq: 500, decay: 0.28, attack: 0.08, pos });
   },
   // disparo del francotirador: chasquido seco y grave, con cola metálica
   sniper() {
@@ -137,32 +171,32 @@ export const sfx = {
     setTimeout(() => { noise(0.05, { gain: 0.2, freq: 2500, type: "bandpass", q: 2, decay: 0.04 }); }, 380);
     setTimeout(() => { noise(0.05, { gain: 0.22, freq: 1800, type: "bandpass", q: 2, decay: 0.05 }); }, 560);
   },
-  boom(dist = 0) {
+  boom(dist = 0, pos = null) {
     const v = Math.max(0.15, 1 - dist * 0.02);
-    noise(1.1, { gain: 1.1 * v, freq: 300, decay: 0.9, attack: 0.004 });
-    noise(0.15, { gain: 0.8 * v, freq: 4000, type: "highpass" });
-    tone(60, 0.7, { gain: 0.9 * v, type: "sine", slide: 24 });
+    noise(1.1, { gain: 1.1 * v, freq: 300, decay: 0.9, attack: 0.004, pos });
+    noise(0.15, { gain: 0.8 * v, freq: 4000, type: "highpass", pos });
+    tone(60, 0.7, { gain: 0.9 * v, type: "sine", slide: 24, pos });
   },
   pickup() { tone(880, 0.08, { gain: 0.2, type: "triangle", slide: 1320 }); tone(1320, 0.1, { gain: 0.15, slide: 1760 }); },
   // alarma de coche aparcado: bip bip grave que despierta al barrio
-  carAlarm(dist = 5) {
+  carAlarm(dist = 5, pos = null) {
     if (!ensure()) return;
     const g = Math.max(0.05, 0.4 - dist * 0.03);
     for (let i = 0; i < 6; i++) {
       setTimeout(() => {
-        tone(880, 0.09, { gain: g, type: "square" });
-        tone(660, 0.09, { gain: g * 0.8, type: "square" });
+        tone(880, 0.09, { gain: g, type: "square", pos });
+        tone(660, 0.09, { gain: g * 0.8, type: "square", pos });
       }, i * 260);
     }
   },
   // escopeta enemiga: tronido grave con cola (el abanico suena junto)
-  enemyBoom(dist) {
+  enemyBoom(dist, pos = null) {
     if (!ensure()) return;
     const v = Math.max(0.08, 0.7 - dist * 0.008);
-    noise(0.16, { gain: v * 0.5, freq: 300 + Math.max(0, 600 - dist * 20), decay: 0.16 });
-    tone(150, 0.12, { gain: v * 0.3, type: "triangle", slide: 70 });
+    noise(0.16, { gain: v * 0.5, freq: 300 + Math.max(0, 600 - dist * 20), decay: 0.16, pos });
+    tone(150, 0.12, { gain: v * 0.3, type: "triangle", slide: 70, pos });
   },
-  enemyShot(dist, pan = 0) {
+  enemyShot(dist, pan = 0, pos = null) {
     if (!ensure()) return;
     const v = Math.max(0.05, 0.55 - dist * 0.006);
     const t = ctx.currentTime;
@@ -175,22 +209,20 @@ export const sfx = {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(v, t + 0.002);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-    let out = g;
-    if (ctx.createStereoPanner) {
+    if (pos) g.connect(pannerFor(pos));          // v1.87: posición real HRTF
+    else if (ctx.createStereoPanner) {
       const p = ctx.createStereoPanner();
       p.pan.value = Math.max(-1, Math.min(1, pan));
       g.connect(p); p.connect(master);
-    } else {
-      g.connect(master);
-    }
+    } else g.connect(master);
     src.connect(f); f.connect(g);
     src.start(t, Math.random() * 1.5);
     src.stop(t + 0.3);
-    tone(110, 0.08, { gain: v * 0.6, type: "triangle", slide: 50 });
+    tone(110, 0.08, { gain: v * 0.6, type: "triangle", slide: 50, pos });
   },
   hit() { tone(1250, 0.05, { gain: 0.28, type: "square", slide: 900 }); },
   // la bala pasa rozando: silbido agudo que barre hacia abajo, con panorámica
-  whiz(pan = 0) {
+  whiz(pan = 0, pos = null) {
     if (!ensure()) return;
     const t = ctx.currentTime;
     const src = ctx.createBufferSource();
@@ -204,7 +236,8 @@ export const sfx = {
     g.gain.exponentialRampToValueAtTime(0.16, t + 0.02);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
     src.connect(f); f.connect(g);
-    if (ctx.createStereoPanner) {
+    if (pos) g.connect(pannerFor(pos));          // v1.87: la bala silba desde donde se disparó
+    else if (ctx.createStereoPanner) {
       const p = ctx.createStereoPanner();
       p.pan.value = Math.max(-1, Math.min(1, pan));
       g.connect(p); p.connect(master);
@@ -216,7 +249,7 @@ export const sfx = {
   kill() { tone(700, 0.1, { gain: 0.3, type: "triangle", slide: 1400 }); tone(1050, 0.14, { gain: 0.22, slide: 2100 }); },
   // el gain decae con la distancia pero nunca se vuelve negativo: a
   // distancia extrema el ramp exponencial cruzaría cero y sonaría MÁS fuerte
-  impact(dist) { noise(0.08, { gain: Math.max(0.02, Math.min(0.35, 0.3 - dist * 0.004)), freq: 1400, decay: 0.06 }); },
+  impact(dist, pos = null) { noise(0.08, { gain: Math.max(0.02, Math.min(0.35, 0.3 - dist * 0.004)), freq: 1400, decay: 0.06, pos }); },
   reloadStart() { noise(0.05, { gain: 0.3, freq: 3000, type: "highpass" }); tone(500, 0.05, { gain: 0.15, type: "square" }); },
   // recarga de ametralladora: Metal pesado de caja y carrusel
   mgReloadStart() { noise(0.08, { gain: 0.32, freq: 1800, type: "highpass" }); tone(300, 0.09, { gain: 0.2, type: "square", slide: 160 }); },
@@ -226,13 +259,13 @@ export const sfx = {
     setTimeout(() => tone(650, 0.05, { gain: 0.2, type: "square", slide: 900 }), 120); // el cerrojo entra
   },
   // recarga enemiga lejana: dos chasquidos metálicos que se apagan con distancia
-  enemyReload(dist = 10) {
+  enemyReload(dist = 10, pos = null) {
     const g = Math.max(0, 1 - dist / 30) * 0.5;
     if (g <= 0.02) return;
-    noise(0.04, { gain: 0.14 * g, freq: 2600, type: "highpass", decay: 0.04 });
+    noise(0.04, { gain: 0.14 * g, freq: 2600, type: "highpass", decay: 0.04, pos });
     setTimeout(() => {
-      noise(0.03, { gain: 0.08 * g, freq: 3400, type: "highpass", decay: 0.03 });
-      tone(700, 0.04, { gain: 0.05 * g, type: "square", slide: 1100 });
+      noise(0.03, { gain: 0.08 * g, freq: 3400, type: "highpass", decay: 0.03, pos });
+      tone(700, 0.04, { gain: 0.05 * g, type: "square", slide: 1100, pos });
     }, 240);
   },
   reloadDone() { noise(0.06, { gain: 0.35, freq: 2200, type: "highpass" }); tone(800, 0.06, { gain: 0.2, type: "square", slide: 1200 }); },
@@ -413,9 +446,10 @@ export function stopAmbient() {
     if (music.pulseTimer) clearInterval(music.pulseTimer);
     const t = ctx ? ctx.currentTime : 0;
     music.droneG.gain.setTargetAtTime(0, t, 0.3);
+    music.padG.gain.setTargetAtTime(0, t, 0.3);
     const m = music; music = null;
     setTimeout(() => {
-      try { m.o1.stop(); m.o2.stop(); } catch { /* ya parados */ }
+      try { m.o1.stop(); m.o2.stop(); m.padG.disconnect(); } catch { /* ya parados */ }
       try { m.droneG.disconnect(); } catch { /* ya fuera */ }
     }, 1500);
   }
@@ -453,13 +487,16 @@ export function setAmbientTone(k) {
 }
 
 // ---------------- música adaptativa ----------------
-// Capas procedurales que suben con la tensión del combate: un dron grave
-// constante y un pulso de tambor cuya velocidad y volumen siguen a la intensidad.
-let music = null; // { droneG, filt, level, pulseTimer }
+// Cuatro capas procedurales que suben con la tensión del combate (v1.87):
+//  1. dron grave constante (sierras desafinadas por lowpass)
+//  2. pad de tensión: quinta justa que entra al pasar del 40 % de peligro
+//  3. pulso de tambor: golpe grave cada vez más rápido y fuerte
+//  4. estocada de alerta: pluck agudo ocasional en peligro extremo (>75 %)
+let music = null;
 
 function _ensureMusic() {
   if (music || !ensure()) return;
-  // dron: dos sierras desafinadas por un lowpass cerrado
+  // capa 1 — dron: dos sierras desafinadas por un lowpass cerrado
   const o1 = ctx.createOscillator(); o1.type = "sawtooth"; o1.frequency.value = 55;
   const o2 = ctx.createOscillator(); o2.type = "sawtooth"; o2.frequency.value = 55.7;
   const filt = ctx.createBiquadFilter();
@@ -467,7 +504,18 @@ function _ensureMusic() {
   const droneG = ctx.createGain(); droneG.gain.value = 0;
   o1.connect(filt); o2.connect(filt); filt.connect(droneG); droneG.connect(master);
   o1.start(); o2.start();
-  music = { o1, o2, droneG, filt, level: 0, pulseTimer: null };
+  // capa 2 — pad de tensión: una quinta justa (110/165 Hz) con vibrato lento
+  const p1 = ctx.createOscillator(); p1.type = "triangle"; p1.frequency.value = 110;
+  const p2 = ctx.createOscillator(); p2.type = "triangle"; p2.frequency.value = 164.8;
+  const vib = ctx.createOscillator(); vib.frequency.value = 0.35;
+  const vibG = ctx.createGain(); vibG.gain.value = 2.2;
+  vib.connect(vibG); vibG.connect(p1.frequency); vibG.connect(p2.frequency);
+  const padF = ctx.createBiquadFilter();
+  padF.type = "lowpass"; padF.frequency.value = 700; padF.Q.value = 0.8;
+  const padG = ctx.createGain(); padG.gain.value = 0;
+  p1.connect(padF); p2.connect(padF); padF.connect(padG); padG.connect(master);
+  p1.start(); p2.start(); vib.start();
+  music = { o1, o2, droneG, filt, padG, level: 0, pulseTimer: null };
 }
 
 // intensidad 0..1: 0 silencio, 1 máximo peligro (jefe + poca vida + muchos bots)
@@ -478,7 +526,9 @@ export function setCombatIntensity(v) {
   music.level = v;
   music.droneG.gain.setTargetAtTime(v * 0.055, t, 0.8);
   music.filt.frequency.setTargetAtTime(140 + v * 260, t, 0.8);
-  // pulso: golpe grave cada vez más rápido y fuerte
+  // capa 2 — el pad solo existe a partir de la media tensión
+  music.padG.gain.setTargetAtTime(Math.max(0, v - 0.4) * 0.075, t, 1.2);
+  // capa 3 — pulso: golpe grave cada vez más rápido y fuerte
   if (music.pulseTimer) { clearInterval(music.pulseTimer); music.pulseTimer = null; }
   if (v > 0.25) {
     const period = Math.round(900 - v * 420); // ms entre pulsos
@@ -487,6 +537,10 @@ export function setCombatIntensity(v) {
       tone(62, 0.16, { gain: 0.05 + music.level * 0.09, type: "sine", slide: 40 });
       if (music.level > 0.6 && Math.random() < 0.5) {
         tone(124, 0.1, { gain: 0.03 + music.level * 0.05, type: "triangle", slide: 90 });
+      }
+      // capa 4 — estocada de alerta: pluck agudo en peligro extremo
+      if (music.level > 0.75 && Math.random() < 0.3) {
+        tone(880, 0.14, { gain: 0.02 + (music.level - 0.75) * 0.1, type: "square", slide: 660, attack: 0.004 });
       }
     }, period);
   }

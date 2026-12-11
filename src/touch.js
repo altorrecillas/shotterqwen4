@@ -1,5 +1,5 @@
 // Controles táctiles personalizables: joystick, zona de mirada y botones arrastrables
-import { settings, loadTouchLayout, saveTouchLayout } from "./settings.js";
+import { settings, loadTouchLayout, saveTouchLayout, haptic } from "./settings.js";
 import { sfx } from "./audio.js";
 
 // Iconos SVG (24×24, trazo redondeado): nítidos a cualquier tamaño y
@@ -277,6 +277,7 @@ export class TouchControls {
         el.setPointerCapture?.(e.pointerId);
         el.classList.add("active");
         this._press(id, true);
+        haptic(id === "fire" ? 12 : 8);   // feedback táctil al pulsar botón
         if (id === "fire") {
           aimPointer = e.pointerId;
           lastAim = { x: e.clientX, y: e.clientY };

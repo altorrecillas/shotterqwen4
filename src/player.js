@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { resolveCollision } from "./world.js";
 import { sfx } from "./audio.js";
-import { resolveDifficulty, settings } from "./settings.js";
+import { resolveDifficulty, settings, haptic } from "./settings.js";
 
 const EYE_STAND = 1.62;
 const EYE_CROUCH = 1.05;
@@ -112,6 +112,7 @@ export class Player {
       if (amount <= 0) {
         this.shake = Math.min(1, this.shake + absorbed * 0.02);
         sfx.armorHit();
+        haptic(20);   // golpe en la placa: toque metálico corto
         return false;
       }
     }
@@ -119,6 +120,7 @@ export class Player {
     this.hurtT = 0; // reinicia la regeneración
     this.shake = Math.min(1, this.shake + amount * 0.03);
     sfx.hurt();
+    haptic([40, 20, 45]);   // daño a la vida: vibración doble de aviso
     if (this.health <= 0) {
       this.health = 0;
       this.alive = false;

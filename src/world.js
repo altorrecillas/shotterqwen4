@@ -4,6 +4,7 @@ import { sfx } from "./audio.js";
 import { SUN_DIR } from "./sky.js";
 import { disposeTree } from "./fx.js";
 import { cloneModel, hasModel } from "./models.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // ---------- utilidades de textura procedural ----------
 function canvasTexture(size, draw, repeat = 1) {
@@ -553,7 +554,7 @@ export function createWorld(scene, quality) {
     for (const c of cars) {
       const d = c.pos.distanceTo(pos);
       if (d < 7.5) {
-        sfx.carAlarm(d);
+        sfx.carAlarm(d, c.pos);
         c.t = 6; // 6 s de intermitentes…
         c.alarmD = d;
         c.beepT = 1.6; // …y el clúster de bips se repite mientras dure
@@ -568,7 +569,7 @@ export function createWorld(scene, quality) {
       // seguían 4,5 s en silencio tras el primer disparo de la alarma
       if (c.t > 0 && (c.beepT = (c.beepT ?? 1.6) - dt) <= 0) {
         c.beepT = 1.6;
-        sfx.carAlarm(c.alarmD ?? 4);
+        sfx.carAlarm(c.alarmD ?? 4, c.pos);
       }
       const on = c.t > 0 && (performance.now() % 800) < 400;
       // con visible=false la malla ni entra en el pass transparente
@@ -754,6 +755,49 @@ export function createWorld(scene, quality) {
     scene.add(m);
     if (!noRay) world.rayTargets.push(m);
     return m;
+  }
+
+  // v1.87: fusionado de decorado estático. Un grupo de mallas que comparten
+  // material se convierte en una malla por material horneando las
+  // transformaciones de mundo en la geometría: mismo dibujo exacto, pero
+  // muchos menos draw calls (carísimo en móviles y en GL por software).
+  // Solo para decorado sin animación ni referencias posteriores.
+  const sharedGeos = new Set([UNIT_BOX]); // geometrías compartidas fuera del lote
+  const facadeDecor = [];   // bajantes, abrazaderas y escaleras de incendios
+  const streetDecor = [];   // vallas, sacos, palets y otros trastos de calle
+  function mergeStatic(list, parent = null) {
+    if (list.length < 2) return;
+    const byMat = new Map();
+    for (const m of list) {
+      if (!byMat.has(m.material)) byMat.set(m.material, []);
+      byMat.get(m.material).push(m);
+    }
+    // OJO: la matriz del padre debe estar actualizada ANTES de invertirla
+    // (scene.add no calcula matrixWorld; se hace en el primer render)
+    if (parent) parent.updateWorldMatrix(true, false);
+    const inv = parent ? new THREE.Matrix4().copy(parent.matrixWorld).invert() : null;
+    const rel = new THREE.Matrix4();
+    for (const [mat, meshes] of byMat) {
+      if (meshes.length < 2) continue;
+      const geos = [];
+      for (const m of meshes) {
+        m.updateWorldMatrix(true, false);
+        rel.copy(m.matrixWorld);
+        if (inv) rel.premultiply(inv);
+        geos.push(m.geometry.clone().applyMatrix4(rel));
+      }
+      const merged = mergeGeometries(geos, false);
+      for (const g of geos) g.dispose();
+      if (!merged) continue;
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.castShadow = meshes.some((m) => m.castShadow);
+      mesh.receiveShadow = meshes.some((m) => m.receiveShadow);
+      for (const m of meshes) {
+        m.parent?.remove(m);
+        if (!sharedGeos.has(m.geometry)) m.geometry.dispose();
+      }
+      (parent || scene).add(mesh);
+    }
   }
   function collider(x, z, w, d, top) {
     world.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, top });
@@ -1129,8 +1173,13 @@ export function createWorld(scene, quality) {
     // dos veces (la del portal y la perpendicular). El cuerpo reutiliza los
     // nombres originales mediante alias para no reescribir la geometría.
     const dressFacade = (fX, fZ, fW, isX) => {
-      // db: como box pero fuera de los raycasts (decorado fino)
-      const db = (mat, sx, sy, sz, x, y, z, ry2 = 0) => box(mat, sx, sy, sz, x, y, z, ry2, true);
+      // db: como box pero fuera de los raycasts (decorado fino); se acumula
+      // en facadeDecor para fusionarlo al final (v1.87)
+      const db = (mat, sx, sy, sz, x, y, z, ry2 = 0) => {
+        const m = box(mat, sx, sy, sz, x, y, z, ry2, true);
+        facadeDecor.push(m);
+        return m;
+      };
       const dirX = isX ? Math.sign(fX - x) : 0;
       const dirZ = isX ? 0 : Math.sign(fZ - z);
       const ry = isX ? 1 : 0;
@@ -1145,6 +1194,7 @@ export function createWorld(scene, quality) {
         pipe.position.set(px, ph / 2 + 0.25, pz);
         pipe.castShadow = S;
         scene.add(pipe);
+        facadeDecor.push(pipe);
         db(metalDark, 0.16, 0.3, 0.16, px, 0.4, pz);       // codo a la bases
         db(metalDark, 0.13, 0.09, 0.13, px, ph * 0.5, pz); // abrazadera
         db(metalDark, 0.13, 0.09, 0.13, px, ph * 0.85, pz);
@@ -1661,6 +1711,7 @@ export function createWorld(scene, quality) {
     const sandMat2 = new THREE.MeshStandardMaterial({ color: 0x77683f, roughness: 1 });
     const palletMat = new THREE.MeshStandardMaterial({ color: 0x77552e, roughness: 0.85 });
     const rustMat = new THREE.MeshStandardMaterial({ color: 0x5e3a24, roughness: 0.8, metalness: 0.3 });
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xa83a22, roughness: 0.85 });
     // textura de malla soldada: rejilla diagonal con alfa
     const chainTex = canvasTexture(64, (g, s) => {
       g.clearRect(0, 0, s, s);
@@ -1687,11 +1738,11 @@ export function createWorld(scene, quality) {
       const cap = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.18, 0.22), concDark);
       cap.position.y = 0.91; cap.castShadow = S;
       g.add(body, skirt, cap);
-      // franjas de pintura despostillada
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.21, 0.12, 0.35),
-        new THREE.MeshStandardMaterial({ color: 0xa83a22, roughness: 0.85 }));
+      // franjas de pintura despostillada (material único compartido, v1.87)
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.21, 0.12, 0.35), stripeMat);
       stripe.position.y = 0.72;
       g.add(stripe);
+      streetDecor.push(body, skirt, cap, stripe);
       g.position.set(x, 0, z);
       g.rotation.y = rotY;
       scene.add(g);
@@ -1702,16 +1753,16 @@ export function createWorld(scene, quality) {
     // nido de sacos: hileras alternas, 4 filas de altura
     const sandbagNest = (x, z, rotY) => {
       const g = new THREE.Group();
-      const bagGeo = new THREE.BoxGeometry(0.62, 0.24, 0.36);
       for (let r = 0; r < 4; r++) {
         const n = r % 2 ? 3 : 4;
         for (let i = 0; i < n; i++) {
-          const bag = new THREE.Mesh(bagGeo, r % 2 ? sandMat2 : sandMat);
+          const bag = new THREE.Mesh(nestBagGeo, r % 2 ? sandMat2 : sandMat);
           bag.position.set((i - (n - 1) / 2) * 0.58, 0.13 + r * 0.21, (rng() - 0.5) * 0.06);
           bag.rotation.y = (rng() - 0.5) * 0.25;
           bag.rotation.z = (rng() - 0.5) * 0.12;
           bag.castShadow = S; bag.receiveShadow = S;
           g.add(bag);
+          streetDecor.push(bag);
         }
       }
       g.position.set(x, 0, z);
@@ -1721,22 +1772,27 @@ export function createWorld(scene, quality) {
       collider(x, z, along ? 2.3 : 0.55, along ? 0.55 : 2.3, 1.05);
       ao(x, z, 1.4);
     };
+    // geometría compartida de los sacos del nido (v1.87)
+    const nestBagGeo = new THREE.BoxGeometry(0.62, 0.24, 0.36);
     // tramo de valla de malla con postes y alambre de púas encima
     const chainFence = (x, z, rotY, len = 2.6) => {
       const g = new THREE.Group();
       const net = new THREE.Mesh(new THREE.PlaneGeometry(len, 1.9), chainMat);
       net.position.y = 1.05;
       g.add(net);
+      streetDecor.push(net);
       for (const px of [-len / 2, 0, len / 2]) {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.05, 8), rustMat);
         post.position.set(px, 1.02, 0);
         post.castShadow = S;
         g.add(post);
+        streetDecor.push(post);
       }
       const top = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, len, 6), rustMat);
       top.rotation.z = Math.PI / 2;
       top.position.y = 2.02;
       g.add(top);
+      streetDecor.push(top);
       // espiral de púas: torus pequeño repetido a lo largo del tramo
       const coilGeo = new THREE.TorusGeometry(0.14, 0.012, 5, 10);
       for (let i = 0; i < 5; i++) {
@@ -1744,6 +1800,7 @@ export function createWorld(scene, quality) {
         coil.position.set(-len / 2 + 0.25 + i * (len - 0.5) / 4, 2.16, 0);
         coil.rotation.y = Math.PI / 2;
         g.add(coil);
+        streetDecor.push(coil);
       }
       g.position.set(x, 0, z);
       g.rotation.y = rotY;
@@ -1761,11 +1818,13 @@ export function createWorld(scene, quality) {
         deck.rotation.y = (rng() - 0.5) * 0.3;
         deck.castShadow = S; deck.receiveShadow = S;
         g.add(deck);
+        streetDecor.push(deck);
         for (const bx of [-0.4, 0, 0.4]) {
           const blk = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.8), palletMat);
           blk.position.set(bx, 0.05 + i * 0.16, deck.position.z);
           blk.rotation.y = deck.rotation.y;
           g.add(blk);
+          streetDecor.push(blk);
         }
       }
       g.position.set(x, 0, z);
@@ -2768,11 +2827,11 @@ export function createWorld(scene, quality) {
             }
           }
           if (dogD < 16) {
-            if (!c.fleeing) { c.fleeing = true; sfx.catMeow(0.6); }
+            if (!c.fleeing) { c.fleeing = true; sfx.catMeow(0.6, c.g.position); }
             c.dir = Math.atan2(g.position.z - dogZ, g.position.x - dogX);
             c.speed = 4.0;
           } else if (d < 6) {
-            if (!c.fleeing) { c.fleeing = true; sfx.catMeow(Math.min(1, d / 6)); }
+            if (!c.fleeing) { c.fleeing = true; sfx.catMeow(Math.min(1, d / 6), c.g.position); }
             c.dir = Math.atan2(dz, dx);
             c.speed = 3.4;
           } else {
@@ -2844,7 +2903,7 @@ export function createWorld(scene, quality) {
         for (const p of world.pigeons) {
           if (p.state !== "walk") continue;
           const d = Math.hypot(p.g.position.x - pos.x, p.g.position.z - pos.z);
-          if (d < radius) { p.state = "fly"; p.t = 2.6; p.vy = 2.2; sfx.flap(Math.min(1, 1 - d / radius)); }
+          if (d < radius) { p.state = "fly"; p.t = 2.6; p.vy = 2.2; sfx.flap(Math.min(1, 1 - d / radius), p.g.position); }
         }
       };
       world.updatePigeons = (dt, pp) => {
@@ -2861,7 +2920,7 @@ export function createWorld(scene, quality) {
             p.g.position.y = Math.max(0, Math.sin(performance.now() * 0.008 + p.home.x) * 0.012);
             // el jugador demasiado cerca también las espanta
             if (Math.hypot(p.g.position.x - pp.x, p.g.position.z - pp.z) < 3.5) {
-              p.state = "fly"; p.t = 2.6; p.vy = 2.2; sfx.flap(0.5);
+              p.state = "fly"; p.t = 2.6; p.vy = 2.2; sfx.flap(0.5, p.g.position);
             }
           } else if (p.state === "fly") {
             // vuelo: sube en arco alejándose y aterriza lejos
@@ -3214,6 +3273,7 @@ export function createWorld(scene, quality) {
 
   // ===== cables tendidos entre farolas (profundidad urbana) =====
   const wireMat = new THREE.MeshBasicMaterial({ color: 0x16181c });
+  const wireMeshes = [];
   function wire(ax, az, bx, bz, ox, oz) {
     // catenaria aproximada: 9 puntos con sag sinusoidal
     const pts = [];
@@ -3229,6 +3289,7 @@ export function createWorld(scene, quality) {
       new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.018, 4),
       wireMat);
     scene.add(tube);
+    wireMeshes.push(tube); // v1.87: se fusionan en un solo mesh al final
   }
   // hilos paralelos a lo largo de las dos calles (x=±8.2 y z=±8.2)
   const wireRowsZ = [
@@ -3508,6 +3569,12 @@ export function createWorld(scene, quality) {
     g.position.set(x, 0, z);
     g.rotation.y = rng() * Math.PI * 2;
     scene.add(g);
+    // v1.87: tronco + anillos + cocos (mismo material, sin shader de viento)
+    // en una sola malla — 8 draw calls menos por palmera, idéntico aspecto.
+    // Las hojas NO se fusionan: su shader de viento depende de la y local.
+    const trunkParts = [];
+    g.traverse((o) => { if (o.isMesh && o.material === trunkMat) trunkParts.push(o); });
+    mergeStatic(trunkParts, g);
     world.losOnly.push(g);
     collider(x, z, 0.5, 0.5, h);
     ao(x, z, 0.6 * scale);
@@ -3752,5 +3819,11 @@ export function createWorld(scene, quality) {
     world.spawnPoints.push(new THREE.Vector3(Math.cos(a) * (52 + rng() * 18), 0, Math.sin(a) * (52 + rng() * 18)));
   }
   world.limit = 105;
+  // v1.87: fusionado final del decorado estático acumulado durante la
+  // construcción — fachadas, trastos de calle y cables en unos pocos meshes
+  mergeStatic(facadeDecor);
+  mergeStatic(streetDecor);
+  mergeStatic(wireMeshes);
+
   return world;
 }

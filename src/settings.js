@@ -1,7 +1,7 @@
 // Ajustes persistentes + perfiles de calidad
 // Versión del juego: se muestra en la esquina del panel de AJUSTES.
 // Súbelo en cada tanda de cambios.
-export const VERSION = "1.86";
+export const VERSION = "1.87";
 const LS_KEY = "shotter_settings_v1";
 const LS_TOUCH = "shotter_touch_v1";
 
@@ -25,8 +25,16 @@ const DEFAULTS = {
   vol: 70,
   hud: true,
   shake: 100,               // % sacudida de cámara (accesibilidad)
+  haptics: true,            // vibración háptica al disparar/recibir daño (móvil)
   skin: "std",               // skin de armas (se desbloquea por rango)
 };
+
+// Háptica móvil: vibraciones cortas como feedback táctil (disparo, impactos,
+// daño). En escritorio sin motor de vibración es un no-op silencioso.
+export function haptic(pattern) {
+  if (!settings.haptics) return;
+  try { if (navigator.vibrate) navigator.vibrate(pattern); } catch { /* sin háptica */ }
+}
 
 export let settings = { ...DEFAULTS };
 
@@ -52,7 +60,7 @@ export function loadSettings() {
   settings.vol = clampPct(settings.vol, DEFAULTS.vol, 0, 100);
   settings.shake = clampPct(settings.shake, DEFAULTS.shake, 0, 100);
   settings.fov = Number.isFinite(+settings.fov) ? Math.min(120, Math.max(50, +settings.fov)) : DEFAULTS.fov;
-  for (const k of ["inverty", "aimassist", "lefthanded", "fixedjoy", "hud"]) {
+  for (const k of ["inverty", "aimassist", "lefthanded", "fixedjoy", "hud", "haptics"]) {
     settings[k] = !!settings[k];
   }
   return settings;

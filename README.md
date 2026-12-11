@@ -126,8 +126,11 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - **HUD táctico**: radar que **rota con el jugador y atenúa a los enemigos tras muros**
   (línea de visión), **brújula** con ticks y cardinales, indicador de dirección de daño,
   FOV dinámico al esprintar, roll al strafear y respiración del arma.
-- **Audio 100% procedural** (WebAudio) con **panorama espacial**: los disparos enemigos se mueven
-  según su posición relativa a ti y se amortiguan con la distancia.
+- **Audio 100% procedural** (WebAudio) con **espacialización HRTF (v1.87)**: los disparos
+  enemigos, los pasos, las explosiones, los maullidos y las palomas se emiten desde su
+  posición real de mundo mediante `PannerNode` HRTF, y el oyente sigue a la cámara cada
+  frame (posición y orientación) — los sonidos se perciben con dirección y altura reales,
+  con atenuación por distancia.
 - Indicador de **dirección de daño**, FOV dinámico al esprintar, roll al strafear, respiración del arma.
 
 ### Móvil
@@ -140,6 +143,10 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
   ofrece `beforeinstallprompt`; en iOS, Compartir → Añadir a pantalla de inicio.
 - Joystick (fijo o dinámico) + zona de mirada + 9 botones: DISPARAR, APUNTAR, SALTAR, RECARGA,
   AGACHAR, ESPRINT, ARMA, GRENA, CUCHILLO.
+- **Háptica (v1.87)**: vibración háptica al pulsar botones, impactar un enemigo (toque seco,
+  más fuerte al abatir), recibir daño (doble pulso; metálico si absorbe la placa) y al caer.
+  Se activa o desactiva en Ajustes → **Vibración (háptica)**; en escritorio sin motor de
+  vibración es un no-op silencioso.
 - **Editor de controles completo**: arrastra cada botón, cambia tamaño y opacidad, ocúltalos.
   Modo zurdo (espeja el layout), joystick fijo/dinámico, sensibilidad táctil independiente,
   asistencia de apuntado y **campo de visión ajustable (60–100°)**. Todo persiste en `localStorage`.
@@ -212,13 +219,19 @@ Tres niveles seleccionables en Ajustes (persisten):
   (15 s) y cristal cian de **cadencia rápida** (10 s), con cuenta atrás en el HUD.
 - **Skins de armas** desbloqueables por rango (Desierto, Lobo urbano, Carmesí, Oro)
   con candado en Ajustes.
-- **Música adaptativa** procedural: un dron grave y un pulso de tambor que suben de
-  velocidad y volumen con la tensión (bots vivos, jefe presente, vida baja).
+- **Música adaptativa** procedural de **4 capas (v1.87)**: dron grave, pad de tensión que
+  entra al 40 % de peligro, pulso de tambor que acelera y sube con la intensidad, y
+  estocadas de alerta en peligro extremo — todo sigue a la tensión (bots vivos, jefe
+  presente, vida baja).
 - **Cámara de muerte** cinematográfica: órbita lenta alrededor del caer.
 
 ### Calidad gráfica
 Perfiles *automática / baja / media / alta / extrema* (sombras 1–4K, bloom, MSAA, SMAA, resolución
 50–150 % ajustable). La automática elige según hardware.
+**Optimización v1.87**: el decorado estático se **fusiona en lotes** al construir el mundo
+(escaleras de incendios y bajantes de fachadas, trastos de calle, cables y troncos de palmera):
+de ~3.360 a ~2.250 mallas en el menú (−33 % de draw calls) con **idéntico aspecto** — misma
+geometría y mismos materiales, transformaciones horneadas.
 
 ## Modelos 3D (Blender)
 
@@ -263,10 +276,11 @@ El layout se guarda en `localStorage` y sobrevive recargas.
 
 ## Pruebas
 
-`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **107 verificaciones**:
+`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **110 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
 puntuación, **objetivos de oleada (defensa, blanco, rescate)**, **carrera (XP y rango)**, daño,
-pausa, game over, ajustes, calidad, y en móvil emulado: los 9 botones, joystick, mirada por
+pausa, game over, ajustes, calidad, **presupuesto de meshes fusionados y vibración háptica**,
+y en móvil emulado: los 9 botones, joystick, mirada por
 arrastre, editor de layout, persistencia, **manifiesto PWA, service worker y aviso de
 orientación**. CI en GitHub Actions incluida.
 
@@ -276,7 +290,7 @@ python -m http.server 8877 &
 python tools_test.py
 ```
 
-Estado: **107/107 en verde**, 0 errores de consola.
+Estado: **110/110 en verde**, 0 errores de consola.
 
 ## Estructura
 

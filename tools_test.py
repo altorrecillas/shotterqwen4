@@ -892,8 +892,42 @@ def run_desktop(browser, url, shots):
     page.select_option("#set-quality", "low")
     page.wait_for_timeout(400)
     check("cambio de calidad baja", page.evaluate("__SHOTTER__.quality()") == "low")
+    # v1.87: el ajuste de vibración háptica conmuta settings.haptics
+    hap_ui = page.evaluate("""(() => {
+      const el = document.getElementById("set-haptics");
+      if (!el) return false;
+      const before = __SHOTTER__.settings.haptics;
+      el.checked = !before;
+      el.dispatchEvent(new Event("change"));
+      const after = __SHOTTER__.settings.haptics;
+      el.checked = before;
+      el.dispatchEvent(new Event("change"));
+      return after !== before;
+    })()""")
+    check("el ajuste de vibración conmuta settings.haptics", hap_ui)
     page.click("#btn-settings-back")
     page.wait_for_timeout(200)
+
+    # v1.87: presupuesto de draw calls — el decorado estático (fachadas,
+    # trastos, cables, troncos) se fusiona en lotes; antes del merge el
+    # menú tenía 3360 meshes. El margen cubre la variación del rng.
+    mesh_n = page.evaluate("""(() => {
+      let m = 0; __SHOTTER__.scene.traverse(o => { if (o.isMesh) m++; }); return m;
+    })()""")
+    check("presupuesto de meshes (decorado fusionado)", mesh_n < 2700, f"meshes={mesh_n}")
+
+    # v1.87: háptica — el daño al jugador dispara navigator.vibrate
+    hap = page.evaluate("""(() => {
+      const S = __SHOTTER__;
+      window.__vib = 0;
+      navigator.vibrate = () => { window.__vib++; return true; };
+      S.settings.haptics = true;
+      S.player.alive = true;
+      S.player.health = 100; S.player.armor = 0;
+      S.player.damage(10);
+      return window.__vib;
+    })()""")
+    check("el daño dispara la vibración háptica", hap >= 1, f"vibraciones={hap}")
 
     # ayuda
     page.click("#btn-help")

@@ -9,7 +9,7 @@ import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
 import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
 import { createSky, buildSkyEnvironment, SUN_DIR } from "./sky.js";
 
-import { settings, loadSettings, saveSettings, resolveQuality, resolveDifficulty, isMobile, VERSION } from "./settings.js";
+import { settings, loadSettings, saveSettings, resolveQuality, resolveDifficulty, isMobile, VERSION, haptic } from "./settings.js";
 import { loadCareer, saveCareer, rankInfo, xpForKill, xpForWave, SKINS, RANKS } from "./progression.js";
 import { createWorld } from "./world.js";
 import { Player } from "./player.js";
@@ -23,7 +23,7 @@ import { Grenades } from "./grenades.js";
 import { Pickups } from "./pickups.js";
 import { HUD, isTouchDevice } from "./hud.js";
 import { TouchControls } from "./touch.js";
-import { resumeAudio, setVolume, sfx, startAmbient, stopAmbient, setAmbientTone, setRain, setSandAudio, thunder, setCombatIntensity, musicLevel } from "./audio.js";
+import { resumeAudio, setVolume, sfx, startAmbient, stopAmbient, setAmbientTone, setRain, setSandAudio, thunder, setCombatIntensity, musicLevel, updateListener } from "./audio.js";
 
 // ---------------- estado global ----------------
 const S = {
@@ -242,7 +242,7 @@ function toppleLamp(lamp) {
   fx._emitSparks(p, new THREE.Vector3(0, 1, 0), 18, 0xffd070);
   fx.smoke(p.clone(), 0.6);
   sfx.knifeHit();
-  sfx.impact(p.distanceTo(player.pos));
+  sfx.impact(p.distanceTo(player.pos), p);
   if (lamp.col) {
     lamp.col.minX = lamp.col.maxX = lamp.col.minZ = lamp.col.maxZ = 0;
     lamp.col.top = 0;
@@ -466,7 +466,7 @@ function requestLock() {
 }
 
 // ---------------- asistencia de apuntado (rotacional, suave) ----------------
-const _fwd = new THREE.Vector3(), _toE = new THREE.Vector3(), _aim = new THREE.Vector3();
+const _fwd = new THREE.Vector3(), _toE = new THREE.Vector3(), _aim = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 function applyAimAssist(dt) {
   if (!settings.aimassist || !(input.ads || input.fire)) return;
   if (!isTouchDevice()) return;
@@ -993,6 +993,8 @@ function onFireResult(hit) {
   world.scarePigeons?.(player.pos, 12);
   const wasAlive = hit.enemy.alive;
   applyHit(hit.enemy, hit.damage, hit.headshot, hit.point);
+  // háptica de feedback: toque seco al impactar, más fuerte al abatir
+  haptic(wasAlive && !hit.enemy.alive ? 22 : 8);
   // remate cuerpo a cuerpo: cámara lenta breve de celebración
   if (wasAlive && !hit.enemy.alive && hit.melee) S.slowT = 0.55;
 }
@@ -1000,6 +1002,7 @@ function onFireResult(hit) {
 function onPlayerDeath() {
   sfx.gameover();
   stopAmbient();
+  haptic([120, 60, 180]);
   // cámara de muerte: órbita lenta alrededor del caer (estilo cine)
   S.deathCam = { t: 0, cx: player.pos.x, cz: player.pos.z };
   // atado a la partida: si algo reinicia el run, el gameover fantasma no cae
@@ -1232,6 +1235,7 @@ function syncSettingsUI() {
   $("set-aimassist").checked = settings.aimassist;
   $("set-lefthanded").checked = settings.lefthanded;
   $("set-fixedjoy").checked = settings.fixedjoy;
+  $("set-haptics").checked = settings.haptics;
   $("set-vol").value = settings.vol; $("val-vol").textContent = settings.vol + "%";
   $("set-hud").checked = settings.hud;
   $("set-shake").value = settings.shake ?? 100; $("val-shake").textContent = (settings.shake ?? 100) + "%";
@@ -1266,6 +1270,7 @@ $("set-inverty").addEventListener("change", (e) => { settings.inverty = e.target
 $("set-aimassist").addEventListener("change", (e) => { settings.aimassist = e.target.checked; saveSettings(); });
 $("set-lefthanded").addEventListener("change", (e) => { settings.lefthanded = e.target.checked; saveSettings(); touch.refreshLayout(); });
 $("set-fixedjoy").addEventListener("change", (e) => { settings.fixedjoy = e.target.checked; saveSettings(); touch.refreshLayout(); });
+$("set-haptics").addEventListener("change", (e) => { settings.haptics = e.target.checked; saveSettings(); if (e.target.checked) haptic(15); });
 $("set-vol").addEventListener("input", (e) => { settings.vol = +e.target.value; $("val-vol").textContent = settings.vol + "%"; setVolume(settings.vol); saveSettings(); });
 $("set-hud").addEventListener("change", (e) => { settings.hud = e.target.checked; saveSettings(); hud.show(S.mode === "playing"); });
 $("set-shake").addEventListener("input", (e) => { settings.shake = +e.target.value; $("val-shake").textContent = settings.shake + "%"; saveSettings(); });
@@ -1635,6 +1640,9 @@ function frame() {
 
   // render siempre (el menú muestra la escena de fondo)
   sky.update(dt);
+  // v1.87: el oyente WebAudio sigue a la cámara — audio posicional HRTF
+  camera.getWorldDirection(_fwd);
+  updateListener(camera.position, _fwd, _up);
   if (gradePass) {
     gradePass.uniforms.uTime.value += dt;
     // vida baja: la viñeta roja sigue al jugador con un retardo suave

@@ -571,7 +571,7 @@ class Enemy {
     this.hitFlash = 0.12;
     this.flinchT = 0.18; // sacudida breve al impacto
     this.showBarT = 3;
-    if (Math.random() < 0.3) sfx.grunt(); // gruñido de esfuerzo al ser tocado
+    if (Math.random() < 0.3) sfx.grunt(this.pos); // gruñido de esfuerzo al ser tocado
     // parte de la escuadra se repliega a cobertura tras recibir fuego
     if (!this.boss && !this.dog && rng() < 0.22) this.wantCover = true;
     if (this.hp <= 0) {
@@ -586,7 +586,7 @@ class Enemy {
       this.parts.torso.material.emissive?.setHex(this.enraged ? 0x551010 : 0x000000);
       this.parts.head.material?.emissive?.setHex(0x000000);
       if (this.dog) sfx.dogDeath(); // el perro se queja al caer
-      else if (!this.boss) sfx.deathCry(); // el soldado cae con un grito ahogado
+      else if (!this.boss) sfx.deathCry(this.pos); // el soldado cae con un grito ahogado
       // caída mortal: dirección y eje aleatorios (cuerpo hacia el frente o
       // hacia atrás), conservando el girasol hacia el jugador
       this.deathYaw = this.group.rotation.y;
@@ -780,7 +780,7 @@ class Enemy {
       if (moving && dist < 16) {
         const vol = (1 - dist / 16) * (this.dog ? 0.8 : 1);
         // el perro suena con uñas (rasguño), el soldado con botas (pisada)
-        if (this.dog) sfx.dogStep(vol); else sfx.enemyStep(vol);
+        if (this.dog) sfx.dogStep(vol, this.pos); else sfx.enemyStep(vol, this.pos);
       }
     }
     const mv = moving ? 1 : 0.22;
@@ -931,7 +931,7 @@ class Enemy {
           if (this.ammo <= 0) {
             this.reloadT = 1.7 + rng() * 0.9;
             this.fireTimer += this.reloadT;
-            sfx.enemyReload(dist);
+            sfx.enemyReload(dist, this.pos);
           }
         }
       } else {
@@ -1019,7 +1019,7 @@ class Enemy {
   _stomp(player) {
     const fx = this.manager.fx;
     fx.shock(this.pos.clone(), 7);
-    sfx.boom(0);
+    sfx.boom(0, this.pos);
     const d = this.pos.distanceTo(player.pos);
     if (d < 7) {
       const dmg = (24 + this.diff.dmg * 16) * (1 - Math.max(0, d - 2) / 6);
@@ -1080,8 +1080,8 @@ class Enemy {
       const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
       const pan = toE.normalize().dot(camRight);
       if (p === 0) {
-        if (pellets > 1) sfx.enemyBoom(dist); // el escopetero truena grave
-        else sfx.enemyShot(dist, pan);
+        if (pellets > 1) sfx.enemyBoom(dist, muzzle); // el escopetero truena grave
+        else sfx.enemyShot(dist, pan, muzzle);
       }
 
       if (hitPlayer) {
@@ -1309,7 +1309,7 @@ export class EnemyManager {
   _nadeExplode(o, player) {
     const p = o.mesh.position;
     this.fx.explosion(p.clone());
-    sfx.boom(p.distanceTo(player.pos));
+    sfx.boom(p.distanceTo(player.pos), p);
     const R = 6;
     // daño en área: al jugador y (fuego amigo, es la guerra) a otros bots
     const dp = p.distanceTo(player.pos);
