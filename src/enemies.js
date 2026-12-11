@@ -496,7 +496,7 @@ class Enemy {
     if (this.dog) {
       sfx.dog(); // avisa de que entra un perro
       // la manada a veces aúlla al entrar (si el perro sigue en pie)
-      if (Math.random() < 0.35) setTimeout(() => { if (this.alive) sfx.dogHowl(); }, 700);
+      if (Math.random() < 0.35) setTimeout(() => { if (this.alive) sfx.dogHowl(this.pos); }, 700);
     }
     this.hitFlash = 0;
     this.showBarT = 0;
@@ -585,7 +585,7 @@ class Enemy {
       this.hitFlash = 0;
       this.parts.torso.material.emissive?.setHex(this.enraged ? 0x551010 : 0x000000);
       this.parts.head.material?.emissive?.setHex(0x000000);
-      if (this.dog) sfx.dogDeath(); // el perro se queja al caer
+      if (this.dog) sfx.dogDeath(this.pos); // el perro se queja al caer
       else if (!this.boss) sfx.deathCry(this.pos); // el soldado cae con un grito ahogado
       // caída mortal: dirección y eje aleatorios (cuerpo hacia el frente o
       // hacia atrás), conservando el girasol hacia el jugador
@@ -646,7 +646,7 @@ class Enemy {
         const p = this.pos;
         this.manager.fx.smoke(new THREE.Vector3(p.x + (rng() - 0.5) * 0.5, 0.12, p.z + (rng() - 0.5) * 0.5), 0.55);
         this.manager.fx.smoke(new THREE.Vector3(p.x + (rng() - 0.5) * 0.7, 0.1, p.z + (rng() - 0.5) * 0.7), 0.4);
-        sfx.bodyFall(p.distanceTo(camera.position));
+        sfx.bodyFall(p.distanceTo(camera.position), p);
       }
       if (this.dying > 4.2) {
         // hundirse y desaparecer (los cadáveres yacen un buen rato)
@@ -676,7 +676,7 @@ class Enemy {
       // grito de contacto: la primera vez que te ve, algunos avisan a la escuadra
       if (this.hasLOS && !this.spotted && !this.dog && !this.boss) {
         this.spotted = true;
-        if (rng() < 0.35) sfx.spotShout();
+        if (rng() < 0.35) sfx.spotShout(this.pos);
       }
     }
 
@@ -717,7 +717,7 @@ class Enemy {
         this.lungeT = 0.32;
         const dmg = (7 + rng() * 5 + this.manager.wave * 0.6) * this.diff.dmg;
         this.manager.onPlayerHit(Math.round(dmg), this.pos.clone());
-        sfx.dogBite();
+        sfx.dogBite(this.pos);
       }
     } else if (this.coverT > 0 && this.coverPoint) {
       // repliegue: corre al punto de cobertura y espera allí
@@ -912,7 +912,7 @@ class Enemy {
       this.pushT = (this.pushT ?? 4 + rng() * 6) - dt;
       if (this.pushT <= 0) {
         this.pushT = 9 + rng() * 7;
-        if (dist < 15 && this.hasLOS) sfx.pushShout();
+        if (dist < 15 && this.hasLOS) sfx.pushShout(this.pos);
       }
     }
     if (this.hasLOS && !this.dog && dist < this.fireRange * fogK && this.fireTimer <= 0) {

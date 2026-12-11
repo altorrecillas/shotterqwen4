@@ -6,7 +6,7 @@
 //   · resto (módulos, GLB, texturas, vendor): cache-first y relleno de
 //     caché al vuelo — tras una primera partida todo funciona offline.
 // OJO al desplegar: SUBE `CACHE` con cada cambio para purgar la caché vieja.
-const CACHE = "shotter-v187";
+const CACHE = "shotter-v188";
 
 const SHELL = [
   "./",

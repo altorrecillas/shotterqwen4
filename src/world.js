@@ -765,7 +765,10 @@ export function createWorld(scene, quality) {
   const sharedGeos = new Set([UNIT_BOX]); // geometrías compartidas fuera del lote
   const facadeDecor = [];   // bajantes, abrazaderas y escaleras de incendios
   const streetDecor = [];   // vallas, sacos, palets y otros trastos de calle
-  function mergeStatic(list, parent = null) {
+  const propClones = new Map(); // nombre de GLB -> clones estáticos que fusionar
+  // pairs (opcional): Map malla-origen -> malla-fusionada, para poder
+  // redirigir referencias externas (p. ej. world.rayTargets) tras fusionar
+  function mergeStatic(list, parent = null, pairs = null) {
     if (list.length < 2) return;
     const byMat = new Map();
     for (const m of list) {
@@ -795,6 +798,7 @@ export function createWorld(scene, quality) {
       for (const m of meshes) {
         m.parent?.remove(m);
         if (!sharedGeos.has(m.geometry)) m.geometry.dispose();
+        pairs?.set(m, mesh);
       }
       (parent || scene).add(mesh);
     }
@@ -834,10 +838,17 @@ export function createWorld(scene, quality) {
     const g = cloneModel(name, scale);
     g.position.set(x, y, z);
     g.rotation.y = ry;
+    let list = propClones.get(name);
+    if (!list) propClones.set(name, list = []);
     g.traverse((o) => {
       if (o.isMesh) {
         o.castShadow = S; o.receiveShadow = S; o.frustumCulled = true;
         world.rayTargets.push(o);
+        // la plantilla GLB (modelBank) comparte geometría con los clones y se
+        // clona en tiempo de ejecución (soldados, granadas, pickups, armas):
+        // sus geometrías quedan protegidas de.dispose() en el lote fusionado
+        sharedGeos.add(o.geometry);
+        list.push(o); // v1.88: clones estáticos → lote fusionado al final
       }
     });
     scene.add(g);
@@ -1015,6 +1026,7 @@ export function createWorld(scene, quality) {
       b.position.set(x, 0.2 * s, z);
       b.castShadow = S; b.receiveShadow = S;
       scene.add(b);
+      streetDecor.push(b); // v1.88: bolsa estática → lote fusionado
     };
     const carton = (x, z, ry) => {
       const c = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.4, 0.45), cardboardMat);
@@ -1022,6 +1034,7 @@ export function createWorld(scene, quality) {
       c.rotation.y = ry;
       c.castShadow = S;
       scene.add(c);
+      streetDecor.push(c); // v1.88: cartón estático → lote fusionado
     };
     // contenedores pegados a la fachada + bolsa junto a cada uno
     dumpster(-17, 9.3, 0);
@@ -3824,6 +3837,18 @@ export function createWorld(scene, quality) {
   mergeStatic(facadeDecor);
   mergeStatic(streetDecor);
   mergeStatic(wireMeshes);
+
+  // v1.88: los clones GLB estáticos (cajas, aires, contenedores, puestos,
+  // barriles y basureros) se funden por material; world.rayTargets se
+  // redirige a las mallas fusionadas para que las balas sigan impactando
+  const propPairs = new Map();
+  for (const list of propClones.values()) mergeStatic(list, null, propPairs);
+  if (propPairs.size) {
+    for (let i = 0; i < world.rayTargets.length; i++) {
+      const rep = propPairs.get(world.rayTargets[i]);
+      if (rep) world.rayTargets[i] = rep;
+    }
+  }
 
   return world;
 }

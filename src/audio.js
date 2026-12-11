@@ -297,11 +297,11 @@ export const sfx = {
       tone(1500 + Math.random() * 500, 0.06, { gain: 0.08, type: "square", slide: 700 });
     }, 70);
   },
-  bodyFall(dist) {
+  bodyFall(dist, pos = null) {
     const v = Math.min(0.4, 0.34 - dist * 0.004);
     if (v <= 0.02) return;
-    noise(0.14, { gain: v * 0.8, freq: 300, decay: 0.12 });
-    tone(75, 0.16, { gain: v, type: "triangle", slide: 42 });
+    noise(0.14, { gain: v * 0.8, freq: 300, decay: 0.12, pos });
+    tone(75, 0.16, { gain: v, type: "triangle", slide: 42, pos });
   },
   swing() { noise(0.16, { gain: 0.22, freq: 900, decay: 0.14 }); tone(300, 0.1, { gain: 0.06, type: "sine", slide: 700 }); },
   // casquillo de latón al tintinear contra el suelo (dos chasqueos)
@@ -353,33 +353,33 @@ export const sfx = {
     noise(0.35, { gain: 0.12, freq: 450, decay: 0.3 });
   },
   // el perro cae: gemido corto que se apaga (final de la carga)
-  dogDeath() {
-    tone(220, 0.35, { gain: 0.2, type: "sawtooth", slide: 90, attack: 0.05 });
-    noise(0.2, { gain: 0.1, freq: 600, decay: 0.2 });
+  dogDeath(pos = null) {
+    tone(220, 0.35, { gain: 0.2, type: "sawtooth", slide: 90, attack: 0.05, pos });
+    noise(0.2, { gain: 0.1, freq: 600, decay: 0.2, pos });
   },
   // grito de contacto: voz más aguda y corta al descubrir al jugador
-  spotShout() {
-    tone(300, 0.14, { gain: 0.14, type: "sawtooth", slide: 380, attack: 0.02 });
-    tone(450, 0.1, { gain: 0.08, type: "square", slide: 520, attack: 0.02 });
+  spotShout(pos = null) {
+    tone(300, 0.14, { gain: 0.14, type: "sawtooth", slide: 380, attack: 0.02, pos });
+    tone(450, 0.1, { gain: 0.08, type: "square", slide: 520, attack: 0.02, pos });
   },
   // grito de acometida del escopetero (voz grave rasgada, sin letra)
-  pushShout() {
-    tone(190, 0.28, { gain: 0.22, type: "sawtooth", slide: 120, attack: 0.03 });
-    tone(285, 0.22, { gain: 0.12, type: "square", slide: 160, attack: 0.03 });
-    noise(0.12, { gain: 0.08, freq: 900, decay: 0.12 });
+  pushShout(pos = null) {
+    tone(190, 0.28, { gain: 0.22, type: "sawtooth", slide: 120, attack: 0.03, pos });
+    tone(285, 0.22, { gain: 0.12, type: "square", slide: 160, attack: 0.03, pos });
+    noise(0.12, { gain: 0.08, freq: 900, decay: 0.12, pos });
   },
   // mordisco: chapoteo seco de mandíbula + golpe grave
-  dogBite() {
-    noise(0.07, { gain: 0.5, freq: 1100, decay: 0.06 });
-    tone(300, 0.09, { gain: 0.32, type: "square", slide: 130 });
-    tone(70, 0.14, { gain: 0.3, type: "triangle", slide: 45 });
+  dogBite(pos = null) {
+    noise(0.07, { gain: 0.5, freq: 1100, decay: 0.06, pos });
+    tone(300, 0.09, { gain: 0.32, type: "square", slide: 130, pos });
+    tone(70, 0.14, { gain: 0.3, type: "triangle", slide: 45, pos });
   },
   // aullido de manada: sube y cae, con un segundo lobo respondiendo lejos
-  dogHowl() {
+  dogHowl(pos = null) {
     const howl = (delay, f0, gain) => {
       setTimeout(() => {
-        tone(f0 * 0.7, 0.5, { gain: gain * 0.6, type: "sawtooth", slide: f0 * 1.3, attack: 0.12 });
-        tone(f0 * 1.28, 0.7, { gain, type: "sawtooth", slide: f0 * 0.75, attack: 0.15 });
+        tone(f0 * 0.7, 0.5, { gain: gain * 0.6, type: "sawtooth", slide: f0 * 1.3, attack: 0.12, pos });
+        tone(f0 * 1.28, 0.7, { gain, type: "sawtooth", slide: f0 * 0.75, attack: 0.15, pos });
         noise(0.5, { gain: gain * 0.25, freq: 900, decay: 0.45, attack: 0.1 });
       }, delay);
     };

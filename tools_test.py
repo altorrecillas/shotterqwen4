@@ -859,6 +859,10 @@ def run_desktop(browser, url, shots):
     page.wait_for_timeout(300)
     check("pausa funciona", page.evaluate("__SHOTTER__.state.mode") == "paused")
     check("menú de pausa visible", page.is_visible("#pause"))
+    # v1.88: botón de pantalla completa en la pausa (API disponible en Chromium)
+    check("botón de pantalla completa en la pausa", page.evaluate(
+        "!!document.getElementById('btn-fs') "
+        "&& !document.getElementById('btn-fs').classList.contains('hidden')"))
     page.click("#btn-resume")
     page.wait_for_timeout(300)
     check("reanudar funciona", page.evaluate("__SHOTTER__.state.mode") == "playing")
@@ -914,7 +918,20 @@ def run_desktop(browser, url, shots):
     mesh_n = page.evaluate("""(() => {
       let m = 0; __SHOTTER__.scene.traverse(o => { if (o.isMesh) m++; }); return m;
     })()""")
-    check("presupuesto de meshes (decorado fusionado)", mesh_n < 2700, f"meshes={mesh_n}")
+    check("presupuesto de meshes (decorado fusionado)", mesh_n < 1900, f"meshes={mesh_n}")
+
+    # v1.88: tras fusionar los clones GLB, todos los rayTargets del mundo
+    # (blancos de bala) siguen vivos en la escena — ningún puntero colgado
+    rt = page.evaluate("""(() => {
+      const S = __SHOTTER__;
+      const inScene = new Set();
+      S.scene.traverse(o => inScene.add(o));
+      let bad = 0;
+      for (const t of S.world.rayTargets) if (!inScene.has(t)) bad++;
+      return { total: S.world.rayTargets.length, bad };
+    })()""")
+    check("rayTargets vivos tras fusionar props GLB",
+          rt["bad"] == 0 and rt["total"] > 20, json.dumps(rt))
 
     # v1.87: háptica — el daño al jugador dispara navigator.vibrate
     hap = page.evaluate("""(() => {
@@ -957,6 +974,9 @@ def run_mobile(browser, url, shots):
     page.reload(wait_until="load", timeout=120000)
     wait_state(page, "menu")
     page.screenshot(path=f"{shots}/mobile_menu.png")
+    # v1.88: en iOS (UA del contexto) el botón de instalación está siempre
+    # disponible — beforeinstallprompt no existe ahí y muestra las instrucciones
+    check("botón de instalación disponible en móvil", page.is_visible("#btn-install"))
 
     page.tap("#btn-play")
     st = wait_state(page, "playing")

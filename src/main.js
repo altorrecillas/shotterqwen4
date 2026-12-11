@@ -1060,6 +1060,9 @@ function startGame() {
   input.touchMoveX = 0; input.touchMoveY = 0;
   input.lookDX = 0; input.lookDY = 0;
   S.mode = "playing";
+  // v1.88: en móvil, al empezar (gesto de usuario) se pide pantalla completa
+  // y orientación apaisada; en iPhone la API no existe y se ignora en silencio
+  if (isMobile) enterFs();
   S.deathHandled = false;
   S.score = 0; S.kills = 0; S.streak = 0; S.streakTimer = 0; S._radioCd = 0; S.wave = 0;
   S.hs = 0; S.eliteKills = 0; S.bossKills = 0; runXp = 0;
@@ -1718,24 +1721,78 @@ if ("serviceWorker" in navigator) {
   else window.addEventListener("load", regSW, { once: true });
 }
 
-// botón «INSTALAR APP»: solo aparece cuando el navegador ofrece
-// beforeinstallprompt (Chrome/Edge/Android); en iOS se instala desde
-// Compartir → Añadir a pantalla de inicio
+// ===== instalación PWA + pantalla completa (v1.88) =====
+// Chrome/Edge/Android ofrecen beforeinstallprompt → el botón ⬇ dispara el
+// prompt nativo. iOS nunca lo ofrece: ahí el botón está siempre visible y al
+// pulsarlo muestra las instrucciones de «Añadir a pantalla de inicio» (la
+// app instalada abre a pantalla completa gracias a display:fullscreen).
 let deferredInstall = null;
 const btnInstall = document.getElementById("btn-install");
+const installHelp = document.getElementById("install-help");
+const standalone = matchMedia("(display-mode: standalone)").matches || !!navigator.standalone;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
+  || (navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1);
+// en móvil el botón SIEMPRE está visible (iOS y Firefox de Android no ofrecen
+// beforeinstallprompt); al pulsarlo sin prompt pendiente muestra la ayuda
+if (!standalone && (isIOS || isMobile)) btnInstall.classList.remove("hidden");
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   deferredInstall = e;
-  btnInstall.classList.remove("hidden");
+  if (!standalone) btnInstall.classList.remove("hidden");
 });
 btnInstall.addEventListener("click", async () => {
-  if (!deferredInstall) return;
-  deferredInstall.prompt();
-  try { await deferredInstall.userChoice; } catch {}
-  deferredInstall = null;
-  btnInstall.classList.add("hidden");
+  if (deferredInstall) {
+    deferredInstall.prompt();
+    try { await deferredInstall.userChoice; } catch {}
+    deferredInstall = null;
+    btnInstall.classList.add("hidden");
+    installHelp.classList.add("hidden");
+    return;
+  }
+  if (installHelp.classList.contains("hidden")) {
+    installHelp.innerHTML = isIOS
+      ? 'En iPhone/iPad: pulsa el botón <b>Compartir</b> (cuadrado con la flecha ↑) y elige <b>«Añadir a la pantalla de inicio»</b> — el juego se instala y abre a pantalla completa.'
+      : 'Menú <b>⋮</b> del navegador → <b>«Instalar app»</b> (o <b>«Añadir a pantalla de inicio»</b>) — el juego se instala y abre a pantalla completa.';
+  }
+  installHelp.classList.toggle("hidden");
 });
-window.addEventListener("appinstalled", () => btnInstall.classList.add("hidden"));
+window.addEventListener("appinstalled", () => {
+  btnInstall.classList.add("hidden");
+  installHelp.classList.add("hidden");
+});
+
+// pantalla completa con prefijos webkit (Safari/Chrome antiguos). iPhone no
+// expone la API para páginas (solo vídeo): ahí manda display:fullscreen del
+// manifest una vez instalada la PWA.
+const fsEl = document.documentElement;
+const fsReq = fsEl.requestFullscreen || fsEl.webkitRequestFullscreen;
+const fsExit = document.exitFullscreen || document.webkitExitFullscreen;
+const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+function enterFs() {
+  if (!fsReq || isFs()) return;
+  try {
+    const p = fsReq.call(fsEl);
+    p?.catch?.(() => {}); // sin gesto de usuario el navegador lo deniega
+  } catch {}
+  if (isMobile && screen.orientation?.lock) screen.orientation.lock("landscape").catch(() => {});
+}
+function exitFs() {
+  if (!fsExit || !isFs()) return;
+  try {
+    const p = fsExit.call(document);
+    p?.catch?.(() => {});
+  } catch {}
+}
+const btnFs = $("btn-fs");
+if (fsReq) {
+  btnFs.classList.remove("hidden"); // API disponible (no en iPhone)
+  btnFs.addEventListener("click", () => { isFs() ? exitFs() : enterFs(); });
+  const fsLabel = () => {
+    btnFs.textContent = isFs() ? "⛶ SALIR PANTALLA COMPLETA" : "⛶ PANTALLA COMPLETA";
+  };
+  document.addEventListener("fullscreenchange", fsLabel);
+  document.addEventListener("webkitfullscreenchange", fsLabel);
+}
 
 // API para pruebas automatizadas: solo en local o con ?dev=1, para que en
 // producción no quede una puerta de trucos (god mode, spawn, puntuación)

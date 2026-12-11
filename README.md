@@ -130,17 +130,25 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
   enemigos, los pasos, las explosiones, los maullidos y las palomas se emiten desde su
   posición real de mundo mediante `PannerNode` HRTF, y el oyente sigue a la cámara cada
   frame (posición y orientación) — los sonidos se perciben con dirección y altura reales,
-  con atenuación por distancia.
+  con atenuación por distancia. En v1.88 se espacializan también las **voces de combate**
+  (gritos de avistamiento y acometida), los aullidos y mordiscos de los perros, la caída
+  del cuerpo y el gemido del perro al morir.
 - Indicador de **dirección de daño**, FOV dinámico al esprintar, roll al strafear, respiración del arma.
 
 ### Móvil
 - **Apaisado obligatorio (v1.85)**: en vertical la partida se pausa y aparece un aviso
   animado pidiendo girar el dispositivo (en Android se intenta además bloquear la
   orientación con la Screen Orientation API).
-- **PWA instalable (v1.85)**: `manifest.webmanifest` con iconos (incluido maskable) y
+- **PWA instalable (v1.85, v1.88)**: `manifest.webmanifest` con iconos (incluido maskable) y
   service worker que precachea el shell y rellena la caché al vuelo — tras una primera
-  partida el juego va **sin conexión**. Botón ⬇ INSTALAR en el menú cuando el navegador
-  ofrece `beforeinstallprompt`; en iOS, Compartir → Añadir a pantalla de inicio.
+  partida el juego va **sin conexión**. Botón ⬇ INSTALAR en el menú: en Chrome/Android
+  dispara el prompt nativo (`beforeinstallprompt`); en iOS el botón está **siempre
+  visible** y muestra las instrucciones de Compartir → Añadir a pantalla de inicio.
+  La app instalada abre a pantalla completa (`display: fullscreen`).
+- **Pantalla completa en móvil (v1.88)**: al pulsar JUGAR se pide pantalla completa y
+  orientación apaisada (el gesto de pulsar habilita la API en Android); en la pausa hay
+  un botón ⛶ para entrar/salir. En iPhone la API no existe para páginas — ahí manda el
+  modo instalable de arriba.
 - Joystick (fijo o dinámico) + zona de mirada + 9 botones: DISPARAR, APUNTAR, SALTAR, RECARGA,
   AGACHAR, ESPRINT, ARMA, GRENA, CUCHILLO.
 - **Háptica (v1.87)**: vibración háptica al pulsar botones, impactar un enemigo (toque seco,
@@ -228,10 +236,13 @@ Tres niveles seleccionables en Ajustes (persisten):
 ### Calidad gráfica
 Perfiles *automática / baja / media / alta / extrema* (sombras 1–4K, bloom, MSAA, SMAA, resolución
 50–150 % ajustable). La automática elige según hardware.
-**Optimización v1.87**: el decorado estático se **fusiona en lotes** al construir el mundo
-(escaleras de incendios y bajantes de fachadas, trastos de calle, cables y troncos de palmera):
-de ~3.360 a ~2.250 mallas en el menú (−33 % de draw calls) con **idéntico aspecto** — misma
-geometría y mismos materiales, transformaciones horneadas.
+**Optimización v1.87–v1.88**: el decorado estático se **fusiona en lotes** al construir el
+mundo — fachadas (escaleras de incendios y bajantes), trastos de calle, cables y troncos de
+palmera (v1.87), y los **clones GLB** de cajas, aires, contenedores, puestos, barriles y
+basureros con sus bolsas y cartones (v1.88): de ~3.360 a ~1.630 mallas en el menú
+(**−52 % de draw calls**) con **idéntico aspecto** — misma geometría y mismos materiales,
+transformaciones horneadas; los blancos de bala (`rayTargets`) se redirigen a las mallas
+fusionadas.
 
 ## Modelos 3D (Blender)
 
@@ -276,13 +287,14 @@ El layout se guarda en `localStorage` y sobrevive recargas.
 
 ## Pruebas
 
-`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **110 verificaciones**:
+`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **113 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
 puntuación, **objetivos de oleada (defensa, blanco, rescate)**, **carrera (XP y rango)**, daño,
-pausa, game over, ajustes, calidad, **presupuesto de meshes fusionados y vibración háptica**,
+pausa, game over, ajustes, calidad, **presupuesto de meshes fusionados, rayTargets vivos,
+vibración háptica y botón de pantalla completa**,
 y en móvil emulado: los 9 botones, joystick, mirada por
-arrastre, editor de layout, persistencia, **manifiesto PWA, service worker y aviso de
-orientación**. CI en GitHub Actions incluida.
+arrastre, editor de layout, persistencia, **botón de instalación PWA,
+manifiesto, service worker y aviso de orientación**. CI en GitHub Actions incluida.
 
 ```sh
 pip install playwright && python -m playwright install chromium
@@ -290,7 +302,7 @@ python -m http.server 8877 &
 python tools_test.py
 ```
 
-Estado: **110/110 en verde**, 0 errores de consola.
+Estado: **113/113 en verde**, 0 errores de consola.
 
 ## Estructura
 
