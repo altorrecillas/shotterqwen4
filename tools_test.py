@@ -104,8 +104,9 @@ def run_desktop(browser, url, shots):
     page.evaluate("__SHOTTER__.input.fire = false")
     ammo = page.evaluate("__SHOTTER__.weapon.ammo")
     check("disparar consume munición", ammo < 30, f"ammo={ammo}")
-    shots = 30 - ammo
-    check("cadencia automática (~10 disp/s)", 8 <= shots <= 30, f"shots={shots}")
+    # ojo: no rebautizar a `shots` — esa variable es el directorio de capturas
+    n_shots = 30 - ammo
+    check("cadencia automática (~10 disp/s)", 8 <= n_shots <= 30, f"shots={n_shots}")
 
     # recarga
     page.evaluate("__SHOTTER__.input.reload = true")
@@ -838,6 +839,26 @@ def run_mobile(browser, url, shots):
     page.click("#btn-edit-controls")
     page.wait_for_timeout(400)
     check("editor de controles abierto", page.is_visible("#touch-editor"))
+    # v1.81: edición por botón con deslizadores de posición, plegado y RESTAURAR
+    box = page.evaluate("(() => { const r = document.getElementById('tb-fire').getBoundingClientRect(); return {x: r.x + r.width/2, y: r.y + r.height/2}; })()")
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": box["x"], "y": box["y"], "id": 5}]})
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    page.wait_for_timeout(200)
+    check("panel de botón con sliders", page.is_visible("#edit-x") and page.is_visible("#edit-y"))
+    leftA = page.evaluate("document.getElementById('tb-fire').getBoundingClientRect().x")
+    page.evaluate("(() => { const el = document.getElementById('edit-x'); el.value = 55; el.dispatchEvent(new Event('input')); })()")
+    page.wait_for_timeout(150)
+    leftB = page.evaluate("document.getElementById('tb-fire').getBoundingClientRect().x")
+    check("slider X mueve el botón", abs(leftB - leftA) > 30, f"Δ={leftB - leftA:.0f}px")
+    page.click("#edit-toggle")
+    page.wait_for_timeout(120)
+    check("panel plegable oculta sliders", not page.is_visible("#edit-size"))
+    page.click("#edit-toggle")
+    page.wait_for_timeout(120)
+    page.click("#edit-reset")
+    page.wait_for_timeout(200)
+    leftC = page.evaluate("document.getElementById('tb-fire').getBoundingClientRect().x")
+    check("RESTAURAR devuelve el layout", abs(leftC - leftA) < 6, f"Δ={leftC - leftA:.1f}px")
     # mover el botón de disparo
     box = page.evaluate("(() => { const r = document.getElementById('tb-fire').getBoundingClientRect(); return {x: r.x + r.width/2, y: r.y + r.height/2, left: r.x}; })()")
     cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": box["x"], "y": box["y"], "id": 5}]})

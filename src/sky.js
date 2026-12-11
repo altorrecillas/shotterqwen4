@@ -45,8 +45,8 @@ void main() {
   float h = clamp(dir.y, -1.0, 1.0);
 
   // gradiente atmosférico (día → atardecer → noche)
-  vec3 zenith  = vec3(0.16, 0.36, 0.72);
-  vec3 midSky  = vec3(0.55, 0.72, 0.88);
+  vec3 zenith  = vec3(0.13, 0.32, 0.70);
+  vec3 midSky  = vec3(0.42, 0.62, 0.86);
   vec3 horizon = vec3(0.86, 0.83, 0.72);
   vec3 zenithD  = vec3(0.10, 0.13, 0.34);
   vec3 midSkyD  = vec3(0.52, 0.40, 0.48);
@@ -100,7 +100,7 @@ void main() {
     vec2 wind = vec2(uTime * 0.006, uTime * 0.0023);
     float base = fbm(uv * 1.1 + wind);
     float detail = fbm(uv * 3.1 - wind * 1.7);
-    float clouds = smoothstep(0.52, 0.78, base * 0.72 + detail * 0.38) * uClouds;
+    float clouds = smoothstep(0.46, 0.72, base * 0.72 + detail * 0.38) * uClouds;
     // desvanecer hacia el horizonte
     clouds *= smoothstep(0.015, 0.16, h);
     // sombreado: el borde hacia el sol es brillante

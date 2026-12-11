@@ -1,13 +1,15 @@
 # SHOTTER DE BARRIO — Operación Arena
 
-![CI](https://img.shields.io/badge/tests-91%2F91%20passing-brightgreen)
+![CI](https://img.shields.io/badge/tests-95%2F95%20passing-brightgreen)
 ![Three.js](https://img.shields.io/badge/three.js-r170-orange)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 FPS arcade por oleadas hecho con **Three.js r170**. Sin dependencias más allá del propio Three.js
 (vendido local en `vendor/`). Los **modelos 3D heroicos** (armas, granada, botín y soldados) están
-**modelados en Blender** y exportados como GLB; texturas y sonidos son procedurales, así que el
-juego funciona sin conexión y pesa ~2.5 MB.
+**modelados en Blender** y exportados como GLB; el suelo, las calles y las aceras llevan **texturas
+PBR CC0 de Poly Haven** (asfalto, adoquín, tierra y estuco, en WebP locales) que se cargan de forma
+asíncrona sobre los canvas procedurales de respaldo en calidades alta/extrema con GPU real, así que
+el juego funciona sin conexión y en cualquier gama.
 
 ![Combate](docs/screenshots/combate.png)
 
@@ -216,11 +218,16 @@ Genera `rifle.glb`, `shotgun.glb`, `grenade.glb`, `ammo.glb`, `medkit.glb` y `so
 | Pausa | Esc |
 
 ### Móvil
-Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizables (ver arriba).
+Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizables: cluster en
+abanico estilo CODM/PUBG (disparo 1.6× el resto), iconos SVG nítidos, vidrio esmerilado con
+profundidad y feedback de pulsación. En **Ajustes → ✥ MOVER BOTONES TÁCTILES** se edita todo:
+arrastre libre o deslizadores de **posición X/Y**, tamaño y opacidad por botón, ocultar botones,
+**RESTAURAR** los valores por defecto y panel plegable para no tapar la pantalla en apaisado.
+El layout se guarda en `localStorage` y sobrevive recargas.
 
 ## Pruebas
 
-`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **91 verificaciones**:
+`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **95 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
 puntuación, **carrera (XP y rango)**, daño, pausa, game over, ajustes, calidad, y en móvil emulado:
 los 9 botones, joystick, mirada por arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
@@ -231,7 +238,7 @@ python -m http.server 8877 &
 python tools_test.py
 ```
 
-Estado: **91/91 en verde**, 0 errores de consola.
+Estado: **95/95 en verde**, 0 errores de consola.
 
 ## Estructura
 
@@ -239,6 +246,7 @@ Estado: **91/91 en verde**, 0 errores de consola.
 index.html               interfaz, menús y HUD
 style.css                estilos
 assets/                  GLB modelados en Blender (armas, granada, botín, soldado)
+assets/textures/         PBR CC0 de Poly Haven en WebP (asfalto, adoquín, tierra, estuco)
 src/main.js              bucle, oleadas, menús, calidad, post-procesado
 src/models.js            carga de GLB con respaldo procedural
 src/sky.js               cielo procedural con nubes + entorno PBR
@@ -256,10 +264,12 @@ src/settings.js          ajustes persistentes y perfiles de calidad
 vendor/                  three.js r170 + addons
 tools_blender_models.py  generador headless de los GLB (Blender 4.3)
 tools_modelview.html     visor de los GLB para comprobación visual
-tools_test.py            batería de pruebas Playwright (91 checks)
+tools_test.py            batería de pruebas Playwright (95 checks)
 .github/workflows/       CI de pruebas
 ```
 
 ## Licencia
 
 MIT — ver [LICENSE](LICENSE). Three.js es MIT © sus autores.
+Las texturas PBR de `assets/textures/` son **CC0 © [Poly Haven](https://polyhaven.com)**
+(sin atribución requerida): `asphalt_02`, `brick_pavement_03`, `damaged_plaster` y `dirt`.

@@ -196,12 +196,18 @@
 
 <!-- ===================== Editor de controles táctiles ===================== -->
 <div id="touch-editor" class="hidden">
-  <div id="touch-editor-hint">Arrastra los botones para moverlos. Toca uno para seleccionarlo y cambiar su tamaño.</div>
+  <div id="touch-editor-hint">Arrastra los botones o usa los deslizadores: tamaño, posición y opacidad. Toca uno para seleccionarlo.</div>
   <div id="touch-editor-panel" class="hidden">
+    <div class="set-row"><label>Ajustes del botón</label><button id="edit-toggle" class="btn">▾ OCULTAR</button></div>
+    <div id="edit-body">
     <div class="set-row"><label>Tamaño</label><input type="range" id="edit-size" min="40" max="160" step="5"></div>
+    <div class="set-row"><label>Posición X</label><input type="range" id="edit-x" min="2" max="98" step="0.5"></div>
+    <div class="set-row"><label>Posición Y</label><input type="range" id="edit-y" min="2" max="98" step="0.5"></div>
     <div class="set-row"><label>Opacidad</label><input type="range" id="edit-opacity" min="20" max="100" step="5"></div>
+    </div>
     <div class="panel-buttons">
-      <button id="edit-hide" class="btn">OCULTAR</button>
+      <button id="edit-hide" class="btn">OCULTAR BOTÓN</button>
+      <button id="edit-reset" class="btn">RESTAURAR</button>
       <button id="edit-deselect" class="btn">LISTO</button>
     </div>
   </div>

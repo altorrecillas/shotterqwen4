@@ -73,6 +73,16 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
+// GL por software (SwiftShader/llvmpipe: CI, Máquinas sin GPU): las texturas
+// PBR multiplican el coste de fragmentado por 3 y hunden los FPS. Se apagan
+// y se queda el barrio procedural de siempre — en GPU real siguen activas.
+try {
+  const gl = renderer.getContext();
+  const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+  const glName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "";
+  if (/swiftshader|llvmpipe|softpipe|software/i.test(glName)) quality.pbr = false;
+} catch { /* sin extensión: se asume GPU real */ }
+
 const scene = new THREE.Scene();
 // entorno PBR derivado del propio cielo: reflejos coherentes con la atmósfera
 scene.environment = buildSkyEnvironment(renderer, 1.0);

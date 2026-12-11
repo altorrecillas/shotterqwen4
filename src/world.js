@@ -91,6 +91,54 @@ function makeSidewalkNormal() {
   return c;
 }
 
+// ---- v1.81: PBR reales (Poly Haven, CC0 — sin atribución requerida) ----
+// Texturas locales en WebP (assets/textures). Carga asíncrona con fallback:
+// si un fichero falta o el navegador falla, se queda el canvas procedural de
+// siempre, así el juego nunca se rompe ni en offline ni en repo mínimo.
+function pbrUpgrade(specs) {
+  for (const sp of specs) {
+    const kinds = [];
+    if (!sp.normalOnly) kinds.push(["diff", true]);
+    kinds.push(["nor", false]);
+    if (sp.rough) kinds.push(["rough", false]);
+    const texes = {};
+    let pending = kinds.length;
+    let applied = false;
+    const assign = () => {
+      if (applied) return;
+      applied = true;
+      // textura nueva compartiendo el bitmap decodificado (un solo decode)
+      const mk = (t) => {
+        if (!t || !t.image) return null;
+        const c = new THREE.Texture(t.image);
+        c.wrapS = c.wrapT = THREE.RepeatWrapping;
+        c.anisotropy = 4; // 4 basta a estas distancias y cuesta la mitad que 8
+        c.colorSpace = t.colorSpace;
+        c.needsUpdate = true;
+        return c;
+      };
+      for (const tg of sp.targets) {
+        const d = mk(texes.diff), n = mk(texes.nor), r = mk(texes.rough);
+        for (const m of tg.mats) {
+          if (d) { d.repeat.set(tg.repeat[0], tg.repeat[1]); m.map = d; }
+          if (n) { n.repeat.set(tg.repeat[0], tg.repeat[1]); m.normalMap = n; m.normalScale.set(tg.nScale, tg.nScale); }
+          if (r) { r.repeat.set(tg.repeat[0], tg.repeat[1]); m.roughnessMap = r; }
+          m.needsUpdate = true;
+        }
+      }
+    };
+    const done = () => { if (--pending === 0) assign(); };
+    for (const [k, srgb] of kinds) {
+      texes[k] = new THREE.TextureLoader().load(
+        `assets/textures/${sp.name}_${k}.webp`,
+        (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; done(); },
+        undefined,
+        () => { texes[k] = null; done(); } // 404: seguimos con lo procedural
+      );
+    }
+  }
+}
+
 function makeGroundTexture() {
   return canvasTexture(1024, (g, s) => {
     g.fillStyle = "#93815c";
@@ -785,6 +833,32 @@ export function createWorld(scene, quality) {
   scene.add(roadV);
   world.rayTargets.push(roadV);
 
+  // Señalización vial: la línea amarilla vivía en el canvas procedural del
+  // asfalto; al subir a PBR real (Poly Haven, sin marcas) desapareció. Se
+  // rescata como geometría: guiones instanciados con pintura desgastada.
+  {
+    const paintMat = new THREE.MeshStandardMaterial({
+      color: 0xbfa62e, roughness: 0.7, metalness: 0,
+      polygonOffset: true, polygonOffsetFactor: -2,
+    });
+    const dashGeo = new THREE.PlaneGeometry(2.4, 0.16);
+    dashGeo.rotateX(-Math.PI / 2);
+    const PER = 17;
+    const dashes = new THREE.InstancedMesh(dashGeo, paintMat, PER * 2);
+    const m4d = new THREE.Matrix4();
+    const qH = new THREE.Quaternion();
+    const qV = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0));
+    const one = new THREE.Vector3(1, 1, 1);
+    let di = 0;
+    for (let i = 0; i < PER; i++) {
+      const t = -102 + i * 12.75;
+      m4d.compose(new THREE.Vector3(t, 0.028, 0), qH, one); dashes.setMatrixAt(di++, m4d);
+      m4d.compose(new THREE.Vector3(0, 0.028, t), qV, one); dashes.setMatrixAt(di++, m4d);
+    }
+    dashes.instanceMatrix.needsUpdate = true;
+    scene.add(dashes);
+  }
+
   // ===== charcos permanentes: discos planos muy reflectantes sobre la calzada =====
   {
     const pudMat = new THREE.MeshStandardMaterial({
@@ -820,6 +894,27 @@ export function createWorld(scene, quality) {
   swTexV.needsUpdate = true;
   const swMatH = new THREE.MeshStandardMaterial({ map: swTexH, roughness: 0.9 });
   const swMatV = new THREE.MeshStandardMaterial({ map: swTexV, roughness: 0.9 });
+
+  // v1.81: subida a PBR real con texturas CC0 de Poly Haven (asfalto,
+  // adoquín, estuco dañado, tierra). Asíncrono con fallback procedural:
+  // si faltan los WebP el barrio se ve como siempre, solo que pintado a mano.
+  // Solo en calidades altas con GPU real (main.js apaga quality.pbr en GL
+  // por software, donde el triple muestreo de mapas hunde los FPS).
+  if (quality.pbr) pbrUpgrade([
+    { name: "dirt", rough: true,
+      targets: [{ mats: [groundMat], repeat: [32, 32], nScale: 0.8 }] },
+    { name: "asphalt_02", rough: true, targets: [
+      { mats: [roadMat], repeat: [55, 4], nScale: 0.9 },
+      { mats: [roadVMat], repeat: [4, 55], nScale: 0.9 },
+    ] },
+    { name: "brick_pavement_03", rough: true, targets: [
+      { mats: [swMatH], repeat: [40, 1], nScale: 0.7 },
+      { mats: [swMatV], repeat: [1, 40], nScale: 0.7 },
+    ] },
+    // fachadas: solo relieve (la difusa procedural lleva las ventanas)
+    { name: "damaged_plaster", normalOnly: true,
+      targets: [{ mats: facadeMats, repeat: [3, 3], nScale: 0.45 }] },
+  ]);
   for (const side of [-1, 1]) {
     // horizontal: dos tramos separados por el cruce
     for (const seg of [-1, 1]) {
@@ -3359,13 +3454,18 @@ export function createWorld(scene, quality) {
   // ===== palmeras =====
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8a6f4d, roughness: 0.95 });
   const frondMat = new THREE.MeshStandardMaterial({ color: 0x4f7a3a, roughness: 0.85, side: THREE.DoubleSide });
-  const frondGeo = new THREE.PlaneGeometry(0.55, 2.6, 1, 4);
-  // curvar la fronda
+  const frondMat2 = new THREE.MeshStandardMaterial({ color: 0x618f43, roughness: 0.85, side: THREE.DoubleSide });
+  const frondGeo = new THREE.PlaneGeometry(0.62, 2.8, 3, 6);
+  // Forma de fronda real: lanceolada (se estrecha hacia la punta), plegada en
+  // V por el nervio central y curvada hacia abajo — antes era una placa plana
+  // que se leía como estrella verde
   {
     const pos = frondGeo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i);
-      pos.setZ(i, -Math.pow(Math.max(0, y + 1.3) / 2.6, 2) * 1.1);
+      const t = (y + 1.4) / 2.8;            // 0 base → 1 punta
+      pos.setX(i, pos.getX(i) * (1 - t * 0.74));
+      pos.setZ(i, -Math.pow(t, 2) * 1.15 - Math.abs(pos.getX(i)) * 0.38);
     }
     frondGeo.computeVertexNormals();
     // el viento also sacude las copas: fase por tronco (traslación del nodo)
@@ -3403,9 +3503,9 @@ export function createWorld(scene, quality) {
     }
     const crown = new THREE.Group();
     crown.position.y = h;
-    for (let i = 0; i < 8; i++) {
-      const f = new THREE.Mesh(frondGeo, frondMat);
-      f.rotation.y = (i / 8) * Math.PI * 2 + rng() * 0.4;
+    for (let i = 0; i < 9; i++) {
+      const f = new THREE.Mesh(frondGeo, i % 2 ? frondMat2 : frondMat);
+      f.rotation.y = (i / 9) * Math.PI * 2 + rng() * 0.4;
       f.rotation.x = -0.9 - rng() * 0.5;
       f.position.y = -0.1;
       f.castShadow = S;

@@ -24,16 +24,19 @@ const ICONS = {
 // como recomiendan las guías de competitivos), el resto orbita en arco hacia
 // la esquina inferior derecha; el esprint vive junto al joystick (pulgar de
 // movimiento). Los tamaños siguen la regla 120-150 % para los de uso frecuente.
+// Las fracciones las validó un solvedor geométrico (/tmp/opencode/solve_layout.py)
+// contra 7 viewports (320×568 … 915×412): sin solapes, sin salir de pantalla y
+// sin tapar la munición ni la vida.
 const DEFAULT_BUTTONS = [
-  { id: "fire",   label: "DISPARAR",  ico: "◎", svg: ICONS.fire,     x: 0.868, y: 0.660, size: 112, opacity: 0.85, hidden: false },
-  { id: "ads",    label: "APUNTAR",   ico: "⊕", svg: ICONS.ads,      x: 0.712, y: 0.800, size: 76,  opacity: 0.75, hidden: false },
-  { id: "jump",   label: "SALTAR",    ico: "⤒", svg: ICONS.jump,     x: 0.912, y: 0.415, size: 70,  opacity: 0.72, hidden: false },
-  { id: "reload", label: "RECARGA",   ico: "↻", svg: ICONS.reload,   x: 0.720, y: 0.505, size: 62,  opacity: 0.70, hidden: false },
-  { id: "crouch", label: "AGACHAR",   ico: "▼", svg: ICONS.crouch,   x: 0.612, y: 0.845, size: 62,  opacity: 0.70, hidden: false },
-  { id: "sprint", label: "ESPRINT",   ico: "»", svg: ICONS.sprint,   x: 0.300, y: 0.850, size: 62,  opacity: 0.70, hidden: false },
-  { id: "wpn",    label: "ARMA",      ico: "⭦", svg: ICONS.wpn,      x: 0.585, y: 0.585, size: 60,  opacity: 0.68, hidden: false },
-  { id: "grenade",label: "GRENA",     ico: "◉", svg: ICONS.grenade,  x: 0.598, y: 0.372, size: 60,  opacity: 0.68, hidden: false },
-  { id: "melee",  label: "CUCHILLO",  ico: "⚔", svg: ICONS.melee,    x: 0.798, y: 0.398, size: 60,  opacity: 0.68, hidden: false },
+  { id: "fire",   label: "DISPARAR",  ico: "◎", svg: ICONS.fire,     x: 0.827, y: 0.649, size: 112, opacity: 0.85, hidden: false },
+  { id: "ads",    label: "APUNTAR",   ico: "⊕", svg: ICONS.ads,      x: 0.711, y: 0.799, size: 76,  opacity: 0.75, hidden: false },
+  { id: "jump",   label: "SALTAR",    ico: "⤒", svg: ICONS.jump,     x: 0.933, y: 0.501, size: 70,  opacity: 0.72, hidden: false },
+  { id: "reload", label: "RECARGA",   ico: "↻", svg: ICONS.reload,   x: 0.719, y: 0.508, size: 62,  opacity: 0.70, hidden: false },
+  { id: "crouch", label: "AGACHAR",   ico: "▼", svg: ICONS.crouch,   x: 0.532, y: 0.772, size: 62,  opacity: 0.70, hidden: false },
+  { id: "sprint", label: "ESPRINT",   ico: "»", svg: ICONS.sprint,   x: 0.305, y: 0.825, size: 62,  opacity: 0.70, hidden: false },
+  { id: "wpn",    label: "ARMA",      ico: "⭦", svg: ICONS.wpn,      x: 0.606, y: 0.640, size: 60,  opacity: 0.68, hidden: false },
+  { id: "grenade",label: "GRENA",     ico: "◉", svg: ICONS.grenade,  x: 0.556, y: 0.480, size: 60,  opacity: 0.68, hidden: false },
+  { id: "melee",  label: "CUCHILLO",  ico: "⚔", svg: ICONS.melee,    x: 0.829, y: 0.405, size: 60,  opacity: 0.68, hidden: false },
 ];
 
 const JOY_DEFAULT = { x: 0.16, y: 0.7, radius: 62 };
@@ -119,17 +122,26 @@ export class TouchControls {
     this._bindTouchEvents();
   }
 
+  // Escala de tamaño: en pantallas con el lado mínimo < 430 px los botones
+  // encogen para que el cluster quepa sin solaparse (fracciones validadas por
+  // solvedor geométrico contra 7 viewports).
+  _scale() {
+    return Math.max(0.72, Math.min(1, Math.min(window.innerWidth, window.innerHeight) / 430));
+  }
+
   _applyLayout() {
     const w = window.innerWidth, h = window.innerHeight;
+    const s = this._scale();
     for (const b of this.buttons) {
       const el = this.btnEls[b.id];
-      el.style.width = el.style.height = b.size + "px";
+      const sz = b.size * s;
+      el.style.width = el.style.height = sz + "px";
       // clamp: ningún botón puede salirse de la pantalla (notch, gestos del SO)
-      const half = b.size / 2 + 6;
+      const half = sz / 2 + 6;
       const cx = Math.min(Math.max(b.x * w, half), w - half);
       const cy = Math.min(Math.max(b.y * h, half), h - half);
-      el.style.left = (cx - b.size / 2) + "px";
-      el.style.top = (cy - b.size / 2) + "px";
+      el.style.left = (cx - sz / 2) + "px";
+      el.style.top = (cy - sz / 2) + "px";
       el.style.opacity = b.opacity;
       el.style.display = b.hidden && !this.editing ? "none" : "flex";
     }
@@ -318,6 +330,8 @@ export class TouchControls {
       document.getElementById("touch-editor-panel").classList.remove("hidden");
       document.getElementById("edit-size").value = b.size;
       document.getElementById("edit-opacity").value = Math.round(b.opacity * 100);
+      document.getElementById("edit-x").value = (b.x * 100).toFixed(1);
+      document.getElementById("edit-y").value = (b.y * 100).toFixed(1);
     } else {
       document.getElementById("touch-editor-panel").classList.add("hidden");
     }
@@ -334,10 +348,14 @@ export class TouchControls {
         if (!this.editing) return;
         e.preventDefault(); e.stopPropagation();
         el.setPointerCapture?.(e.pointerId);
-        dragBtn = b;
+        // resolver por id: resetLayout/refreshLayout reemplazan this.buttons
+        // con objetos nuevos y los listeners (bound una sola vez) señalarían
+        // al objeto viejo — el arrastre se veía pero save() guardaba defaults
+        dragBtn = this.buttons.find((x) => x.id === b.id) || b;
         moved = false;
         const r = el.getBoundingClientRect();
         dragOff = { x: e.clientX - (r.left + r.width / 2), y: e.clientY - (r.top + r.height / 2) };
+        this._select(dragBtn); // al tocar un botón, sus deslizadores ya son los suyos
       });
     }
     window.addEventListener("pointermove", (e) => {
@@ -348,29 +366,51 @@ export class TouchControls {
       const y = THREE_clamp((e.clientY - dragOff.y) / h, 0.02, 0.98);
       dragBtn.x = x; dragBtn.y = y;
       const el = this.btnEls[dragBtn.id];
-      el.style.left = (x * w - dragBtn.size / 2) + "px";
-      el.style.top = (y * h - dragBtn.size / 2) + "px";
+      const sz = dragBtn.size * this._scale();
+      el.style.left = (x * w - sz / 2) + "px";
+      el.style.top = (y * h - sz / 2) + "px";
+      // los deslizadores de posición siguen al arrastre
+      if (this.selected === dragBtn) {
+        document.getElementById("edit-x").value = (x * 100).toFixed(1);
+        document.getElementById("edit-y").value = (y * 100).toFixed(1);
+      }
     });
     window.addEventListener("pointerup", (e) => {
       if (!dragBtn || !this.editing) return;
-      if (!moved) this._select(dragBtn === this.selected ? null : dragBtn);
+      // sincroniza los sliders al soltar (el move puede llegar coalescido)
+      if (this.selected === dragBtn) {
+        document.getElementById("edit-x").value = (dragBtn.x * 100).toFixed(1);
+        document.getElementById("edit-y").value = (dragBtn.y * 100).toFixed(1);
+      }
       dragBtn = null;
     });
 
     document.getElementById("edit-size").addEventListener("input", (e) => {
       if (!this.selected) return;
       this.selected.size = +e.target.value;
-      const el = this.btnEls[this.selected.id];
-      el.style.width = el.style.height = this.selected.size + "px";
-      const w = window.innerWidth, h = window.innerHeight;
-      el.style.left = (this.selected.x * w - this.selected.size / 2) + "px";
-      el.style.top = (this.selected.y * h - this.selected.size / 2) + "px";
-      el.style.fontSize = Math.max(9, this.selected.size * 0.14) + "px";
+      this._applyLayout();
+    });
+    document.getElementById("edit-x").addEventListener("input", (e) => {
+      if (!this.selected) return;
+      this.selected.x = +e.target.value / 100;
+      this._applyLayout();
+    });
+    document.getElementById("edit-y").addEventListener("input", (e) => {
+      if (!this.selected) return;
+      this.selected.y = +e.target.value / 100;
+      this._applyLayout();
     });
     document.getElementById("edit-opacity").addEventListener("input", (e) => {
       if (!this.selected) return;
       this.selected.opacity = +e.target.value / 100;
       this.btnEls[this.selected.id].style.opacity = this.selected.opacity;
+    });
+    // RESTAURAR: vuelve el layout completo a los valores por defecto,
+    // conservando la selección para poder seguir ajustando
+    document.getElementById("edit-reset").addEventListener("click", () => {
+      const selId = this.selected && this.selected.id;
+      this.resetLayout();
+      this._select(this.buttons.find((b) => b.id === selId) || null);
     });
     document.getElementById("edit-hide").addEventListener("click", () => {
       if (!this.selected) return;
@@ -379,6 +419,12 @@ export class TouchControls {
       this._applyLayout();
     });
     document.getElementById("edit-deselect").addEventListener("click", () => this._select(null));
+    // el panel puede tapar botones en apaisado: plegable para alcanzarlos
+    document.getElementById("edit-toggle").addEventListener("click", () => {
+      const body = document.getElementById("edit-body");
+      const off = body.classList.toggle("collapsed");
+      document.getElementById("edit-toggle").textContent = off ? "▴ MOSTRAR" : "▾ OCULTAR";
+    });
   }
 
   save() {
@@ -429,7 +475,11 @@ export class TouchControls {
   }
 
   refreshLayout() {
+    // si el editor está abierto y hay selección, re-enlazar al botón nuevo:
+    // _resolveButtons crea objetos frescos y los sliders apuntarían a huérfanos
+    const selId = this.editing && this.selected ? this.selected.id : null;
     this.buttons = this._resolveButtons();
+    if (selId) this._select(this.buttons.find((b) => b.id === selId) || null);
     this._applyLayout();
   }
 
