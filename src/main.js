@@ -15,7 +15,7 @@ import { createWorld } from "./world.js";
 import { Player } from "./player.js";
 import { WeaponManager } from "./weapons.js";
 import { Melee } from "./melee.js";
-import { preloadModels, models as modelBank } from "./models.js";
+import { preloadModels, preloadLateModels, models as modelBank } from "./models.js";
 import { EnemyManager } from "./enemies.js";
 import { FXManager, DustField, disposeTree } from "./fx.js";
 import { Objectives, OBJ_KINDS, OBJ_INFO } from "./objectives.js";
@@ -1049,6 +1049,10 @@ function onPlayerDeath() {
 // ---------------- controles de estado ----------------
 function startGame() {
   resumeAudio();
+  // v1.90: los GLB que solo se usan en partida (soldado, granada, pickups)
+  // se piden aquí en segundo plano — el arranque de la página solo espera
+  // los props del barrio y los viewmodels de armas.
+  preloadLateModels().catch(() => { /* respaldo procedural si algo falta */ });
   clearRunTimers(); // nada de toasts/helicópteros/gameovers de la partida anterior
   objectives.cleanup(); // y ningún objetivo huérfano de la partida anterior
   hud.objHide();
