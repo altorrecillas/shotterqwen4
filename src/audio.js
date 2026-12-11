@@ -301,6 +301,11 @@ export const sfx = {
     setTimeout(() => tone(784, 0.14, { gain: 0.24, type: "triangle" }), 220);
     setTimeout(() => tone(1047, 0.3, { gain: 0.26, type: "triangle", slide: 1047 }), 330);
   },
+  objfail() {
+    // dos sierras descendentes: el objetivo se ha perdido
+    tone(330, 0.28, { gain: 0.24, type: "sawtooth", slide: 196 });
+    setTimeout(() => tone(247, 0.4, { gain: 0.2, type: "sawtooth", slide: 147 }), 160);
+  },
   click() { tone(900, 0.04, { gain: 0.15, type: "square", slide: 700 }); },
   gameover() { tone(300, 1.2, { gain: 0.3, type: "sawtooth", slide: 60 }); },
   bossroar() {

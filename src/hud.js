@@ -39,6 +39,11 @@ export class HUD {
       toastEl: document.getElementById("toast"),
       buffLine: document.getElementById("buff-line"),
       waveNext: document.getElementById("wave-next"),
+      objPanel: document.getElementById("obj-panel"),
+      objIcon: document.getElementById("obj-icon"),
+      objName: document.getElementById("obj-name"),
+      objFill: document.getElementById("obj-fill"),
+      objDist: document.getElementById("obj-dist"),
     };
     this.radarCtx = this.el.radar.getContext("2d");
     this._hitT = 0;
@@ -154,6 +159,28 @@ export class HUD {
     ctx.beginPath();
     ctx.moveTo(cx - 5, H - 1); ctx.lineTo(cx + 5, H - 1); ctx.lineTo(cx, H - 8);
     ctx.closePath(); ctx.fill();
+  }
+
+  // panel de objetivo de oleada (v1.83): icono + nombre + barra + distancia
+  objShow(icon, name) {
+    this.el.objIcon.textContent = icon;
+    this.el.objName.textContent = name;
+    this.el.objFill.style.width = "0%";
+    this.el.objPanel.classList.remove("hidden");
+  }
+
+  objSet(frac, distTxt, name) {
+    if (name) this.el.objName.textContent = name;
+    const f = Math.max(0, Math.min(1, frac));
+    this.el.objFill.style.width = Math.round(f * 100) + "%";
+    // el color de la barra sigue la integridad/progreso
+    this.el.objFill.style.background =
+      f > 0.6 ? "#7ec850" : f > 0.3 ? "#e8b23a" : "#e05038";
+    this.el.objDist.textContent = distTxt;
+  }
+
+  objHide() {
+    this.el.objPanel.classList.add("hidden");
   }
 
   hitmarker(kill = false) {

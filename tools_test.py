@@ -285,6 +285,110 @@ def run_desktop(browser, url, shots):
     pops = page.evaluate("document.querySelectorAll('.pp-item').length")
     check("el popup de puntos aparece al matar", pops > 0, f"pops={pops}")
 
+    # ---- objetivos de oleada (v1.83): DEFENSA / BLANCO / RESCATE ----
+    o = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      S._S.waveState = "fighting"; S._S.toSpawn = 0; // oleada cerrada y estable
+      const st = S.forceObjective("defend");
+      return { kind: st.kind,
+               zone: S.objectives.zone.group.visible,
+               panel: !document.getElementById("obj-panel").classList.contains("hidden") };
+    })()""")
+    check("objetivo DEFENSA: zona y panel activos",
+          o["kind"] == "defend" and o["zone"] and o["panel"], str(o))
+
+    # la integridad cae con enemigos dentro: spawneamos un élite en el mismo
+    # evaluate (la oleada queda viva) y lo metemos en la zona; el jugador se
+    # queda dentro para que el enemigo no se salga persiguiéndolo
+    page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      S.forceObjective("hvt");                    // spawnea el élite marcado
+      const e = S.objectives.state.enemy;
+      S.forceObjective("defend");                 // zona nueva; el élite sigue vivo
+      if (e) {
+        const z = S.objectives.zone.group.position;
+        e.pos.copy(z); e.group.position.copy(z);
+        S.player.pos.set(z.x + 2, 0, z.z + 2); S.player.vel.set(0, 0, 0);
+      }
+    })()""")
+    integ = 100
+    t0 = time.time()
+    while time.time() - t0 < 30:
+        integ = page.evaluate("__SHOTTER__.objectives.state ? __SHOTTER__.objectives.state.integrity : 0")
+        if integ < 99:
+            break
+        time.sleep(0.3)
+    check("enemigos dentro de la zona rompen la defensa", integ < 99, f"integ={integ}")
+
+    # BLANCO PRIORITARIO: élite marcado con el doble de vida; al caer, cumplido
+    h = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      const st = S.forceObjective("hvt");
+      const e = st.enemy;
+      window.__hvt = e;
+      return e ? { elite: e.elite, hp: Math.round(e.hp), max: Math.round(e.maxHp) } : null;
+    })()""")
+    check("objetivo BLANCO: spawnea élite marcado", bool(h and h["elite"] and h["max"] >= 300), str(h))
+    page.evaluate("window.__SHOTTER__.killEnemy(window.__hvt)")
+    hd = False
+    t0 = time.time()
+    while time.time() - t0 < 20:
+        hd = page.evaluate("__SHOTTER__.objectives.state && __SHOTTER__.objectives.state.state === 'done'")
+        if hd:
+            break
+        time.sleep(0.3)
+    check("abatir el blanco completa el objetivo", hd)
+
+    # RESCATE: civil + extracción; el canal junto al civil lo libera y la
+    # escolta hasta el punto de extracción
+    r = page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      const st = S.forceObjective("rescue");
+      return { phase: st.phase, civ: S.objectives.civ.group.visible, hasExit: !!st.exit };
+    })()""")
+    check("objetivo RESCATE: civil y extracción activos",
+          bool(r["civ"] and r["hasExit"] and r["phase"] == "channel"), str(r))
+    page.evaluate("""(() => {
+      const S = window.__SHOTTER__, o = S.objectives;
+      const c = o.civ.group.position;
+      S.player.pos.set(c.x + 1, 0, c.z + 1); S.player.vel.set(0, 0, 0);
+    })()""")
+    fol = False
+    t0 = time.time()
+    while time.time() - t0 < 60:   # render por software lento: el canal va en tiempo de juego
+        fol = page.evaluate("__SHOTTER__.objectives.state && __SHOTTER__.objectives.state.phase === 'follow'")
+        if fol:
+            break
+        time.sleep(0.3)
+    check("el canal junto al civil lo libera", fol)
+    page.evaluate("""(() => {
+      const o = window.__SHOTTER__.objectives;
+      o.civ.group.position.set(o.state.exit.x + 1, 0, o.state.exit.z + 1);
+    })()""")
+    rd = False
+    t0 = time.time()
+    while time.time() - t0 < 45:
+        rd = page.evaluate("__SHOTTER__.objectives.state && __SHOTTER__.objectives.state.state === 'done'")
+        if rd:
+            break
+        time.sleep(0.3)
+    check("la extracción completa el rescate", rd)
+
+    # el panel se esconde tras el bonus y no queda basura que moleste después
+    hid = False
+    t0 = time.time()
+    while time.time() - t0 < 15:
+        hid = page.evaluate("document.getElementById('obj-panel').classList.contains('hidden')")
+        if hid:
+            break
+        time.sleep(0.3)
+    check("el panel de objetivo se oculta al terminar", hid)
+    page.evaluate("""(() => {
+      const S = window.__SHOTTER__;
+      for (const e of S.enemies.enemies.slice()) if (e.alive && !e.boss) S.killEnemy(e);
+      S._S.waveState = "idle"; S._S.waveTimer = 9999; // congelada: oleadas aleatorias no interfieren
+    })()""")
+
     # carrera persistente: las bajas dan XP y el HUD muestra el rango
     career_ok = page.evaluate("""(() => {
       const c = window.__SHOTTER__.getCareer();
@@ -311,10 +415,14 @@ def run_desktop(browser, url, shots):
           boss_marker and boss_marker["depthTest"] == False and boss_marker["order"] == 999, str(boss_marker))
 
     # los soldados llevan camuflaje por capas (materiales cloth2/cloth3 teñidos)
+    # (waveOpts fija la composición: el contador de oleadas del manager puede
+    # venir alto tras los checks de objetivos y salir un perro sin camuflaje)
     camo_ok = page.evaluate("""(() => {
       const S = window.__SHOTTER__;
+      S.enemies.waveOpts = { only: "rifle" };
       S.spawnWave(2);
-      const e = S.enemies.enemies.find(x => x.alive && !x.boss);
+      S.enemies.waveOpts = null;
+      const e = S.enemies.enemies.find(x => x.alive && !x.boss && !x.dog);
       if (!e) return null;
       const names = new Set();
       e.group.traverse(o => { if (o.isMesh && o.material) names.add(o.material.name); });

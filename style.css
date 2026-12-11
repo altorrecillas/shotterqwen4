@@ -242,6 +242,34 @@ body {
   font-size: 17px; font-weight: 700; letter-spacing: 2px; color: #ffd766;
   text-shadow: 0 2px 6px #000; pointer-events: none;
 }
+
+/* panel de objetivo de oleada (v1.83) */
+#obj-panel {
+  position: absolute; left: 50%; top: 7%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 14px; border-radius: 8px;
+  background: rgba(10, 12, 16, 0.55);
+  border: 1px solid rgba(255, 215, 102, 0.35);
+  pointer-events: none;
+}
+#obj-icon { font-size: 20px; }
+#obj-col { display: flex; flex-direction: column; gap: 4px; }
+#obj-name {
+  font-size: 13px; font-weight: 700; letter-spacing: 1.5px;
+  color: #ffd766; text-shadow: 0 1px 4px #000;
+}
+#obj-bar {
+  width: 150px; height: 6px; border-radius: 3px;
+  background: rgba(255, 255, 255, 0.15); overflow: hidden;
+}
+#obj-fill {
+  height: 100%; width: 0%; border-radius: 3px; background: #7ec850;
+  transition: width 0.15s linear;
+}
+#obj-dist {
+  font-size: 12px; font-weight: 600; color: #cfd6dd;
+  text-shadow: 0 1px 4px #000; min-width: 64px; text-align: right;
+}
 #multi-pop {
   position: fixed; left: 50%; top: 56%; width: 0; height: 0;
   pointer-events: none; z-index: 30;

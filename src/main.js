@@ -18,6 +18,7 @@ import { Melee } from "./melee.js";
 import { preloadModels } from "./models.js";
 import { EnemyManager } from "./enemies.js";
 import { FXManager, DustField, disposeTree } from "./fx.js";
+import { Objectives, OBJ_KINDS, OBJ_INFO } from "./objectives.js";
 import { Grenades } from "./grenades.js";
 import { Pickups } from "./pickups.js";
 import { HUD, isTouchDevice } from "./hud.js";
@@ -212,6 +213,7 @@ await Promise.race([
 
 const world = createWorld(scene, quality);
 const fx = new FXManager(scene, quality);
+const objectives = new Objectives(scene);
 world.fxRef = fx; // el búnker/helicóptero necesitan partículas para el polvo
 const player = new Player(camera, world);
 player.onStep = (pos, sprint) => {
@@ -636,6 +638,16 @@ function startWave() {
   world.setFogBank(fogOn);
   setRain(rainOn);
   setSandAudio(sandOn);
+  // objetivo de oleada (v1.83): desde la 2, la mitad de las oleadas traen
+  // una misión bonus (nunca en oleada de jefe). Si hay uno ACTIVO se
+  // arrastra a la oleada nueva (un escolta a medio camino llega a su fin)
+  const objActivo = objectives.state && objectives.state.state === "active";
+  if (!objActivo) {
+    objectives.cleanup();
+    if (!S.bossWave && S.wave >= 2 && Math.random() < 0.5) {
+      startObjective(OBJ_KINDS[Math.floor(Math.random() * OBJ_KINDS.length)]);
+    }
+  }
   hud.showWave(S.wave);
   sfx.wave();
   if (S.modifier) {
@@ -677,6 +689,17 @@ const elWaveNext = document.getElementById("wave-next");
 const elNadeCook = document.getElementById("nade-cook");
 const elNadeCookFill = document.getElementById("nade-cook-fill");
 function updateWaves(dt) {
+  // los objetivos corren incluso entre oleadas: un escolta a medio camino
+  // sigue caminando mientras cuenta la próxima
+  if (objectives.state) {
+    objectives.update(dt, {
+      playerPos: player.pos, enemies: enemies.enemies,
+      time: performance.now() * 0.001,
+      onDone: objectiveDone, onFail: objectiveFailed,
+      onPhase: (msg) => hud.toast(msg, 3200),
+    });
+    _updateObjHud();
+  }
   if (S.waveState === "idle") {
     S.waveTimer -= dt;
     if (elWaveNext) {
@@ -702,6 +725,11 @@ function updateWaves(dt) {
 }
 
 function waveCleared() {
+  // DEFENSA: la zona aguantó hasta el final de la oleada = objetivo cumplido
+  if (objectives.state && objectives.state.kind === "defend" &&
+      objectives.state.state === "active") {
+    objectiveDone("ZONA ASEGURADA");
+  }
   S.waveState = "idle";
   S.waveTimer = 5;
   S.slowT = 0.9; // cámara lenta de celebración al despejar la oleada
@@ -732,6 +760,75 @@ function waveCleared() {
   el.textContent = "ZONA DESPEJADA +" + (200 + S.wave * 100);
   document.getElementById("wave-banner").classList.remove("hidden");
   afterGame(2600, () => document.getElementById("wave-banner").classList.add("hidden"));
+}
+
+// ---------------- objetivos de oleada (v1.83) ----------------
+function startObjective(kind) {
+  const st = objectives.start(kind, player.pos);
+  if (!st) return;
+  const info = OBJ_INFO[kind];
+  hud.objShow(info.icon, info.name);
+  hud.toast(`${info.icon} OBJETIVO — ${info.name}`, 3200);
+  if (kind === "hvt") {
+    // el élite marcado: dorado y con el doble de vida; la oleada no termina
+    // hasta que cae porque cuenta en enemies.alive
+    const prev = enemies.waveOpts;
+    enemies.waveOpts = { ...(prev || {}), elite: 1, hpMul: 2.2 };
+    enemies.spawnWave(1, player.pos);
+    const e = enemies.enemies[enemies.enemies.length - 1];
+    enemies.waveOpts = prev;
+    if (e) { e.hvt = true; st.enemy = e; }
+    hud.showBanner("🎯 BLANCO PRIORITARIO EN LA ZONA");
+  } else if (kind === "defend") {
+    hud.showBanner("🛡 DEFIENDE LA ZONA HASTA DESPEJAR");
+  } else {
+    hud.showBanner("🆘 UN CIVIL ESTÁ ATRAPADO — VE POR ÉL");
+  }
+}
+
+// el panel sigue al objetivo: barra de progreso + distancia en metros
+function _updateObjHud() {
+  const st = objectives.state;
+  if (!st || st.state !== "active") return;
+  const mp = objectives.markerPos();
+  const dist = mp ? Math.round(player.pos.distanceTo(mp)) : 0;
+  if (st.kind === "defend") {
+    hud.objSet(st.integrity / 100, `${Math.round(st.integrity)}% · ${dist} m`);
+  } else if (st.kind === "rescue") {
+    hud.objSet(
+      st.phase === "channel" ? st.progress : 1,
+      st.phase === "channel" ? `${dist} m` : `EXTRACCIÓN ${dist} m`
+    );
+  } else {
+    hud.objSet(st.enemy && st.enemy.alive ? st.enemy.hp / st.enemy.maxHp : 0, `${dist} m`);
+  }
+}
+
+function objectiveDone(msg) {
+  const st = objectives.state;
+  if (!st || st.state !== "active") return;
+  st.state = "done";
+  const pts = 300 + S.wave * 50;
+  S.score += pts;
+  addXp(Math.round(pts * 0.6));
+  hud.toast(`✅ ${msg}  +${pts}`, 3200);
+  sfx.rankup();
+  // suministro garantizado sobre el punto del objetivo
+  const mp = objectives.markerPos();
+  if (mp) {
+    pickups.drop(new THREE.Vector3(mp.x + 0.8, 0, mp.z), "ammo");
+    pickups.drop(new THREE.Vector3(mp.x - 0.8, 0, mp.z), Math.random() < 0.5 ? "health" : "armor");
+  }
+  afterGame(1800, () => hud.objHide());
+}
+
+function objectiveFailed(msg) {
+  const st = objectives.state;
+  if (!st || st.state !== "active") return;
+  st.state = "failed";
+  hud.toast(`❌ ${msg} — SIN BONUS`, 3200);
+  sfx.objfail();
+  afterGame(1500, () => hud.objHide());
 }
 
 // ---------------- puntuación y daño ----------------
@@ -822,6 +919,11 @@ function applyHit(enemy, damage, headshot, point) {
     enemy.flinchT = 0.3;
   }
   if (killed) {
+    // el BLANCO PRIORITARIO cae: el objetivo se completa al instante
+    if (enemy.hvt && objectives.state && objectives.state.kind === "hvt" &&
+        objectives.state.state === "active") {
+      objectiveDone("BLANCO PRIORITARIO ABATIDO");
+    }
     S.kills++;
     S.streak++;
     S.streakTimer = 4;
@@ -944,6 +1046,8 @@ function onPlayerDeath() {
 function startGame() {
   resumeAudio();
   clearRunTimers(); // nada de toasts/helicópteros/gameovers de la partida anterior
+  objectives.cleanup(); // y ningún objetivo huérfano de la partida anterior
+  hud.objHide();
   // entrada limpia: ningún interruptor heredado de la partida anterior
   input.fire = false; input.ads = false; input.crouch = false;
   input.sprintToggle = false; input.joySprint = false;
@@ -1044,6 +1148,8 @@ function quitToMenu() {
   S.mode = "menu";
   S._settingsFrom = null; // sin origen obsoleto: el panel de ajustes del menú nunca vuelve a la pausa
   clearRunTimers(); // sin toasts ni helicópteros fantasma sobre el menú
+  objectives.cleanup();
+  hud.objHide();
   // el menú vuelve a la hora dorada del fly-by
   S.tod = 0.7; setTodSky(0.7);
   // refrescar el récord del menú (la partida puede haber batido el anterior)
@@ -1608,6 +1714,8 @@ if (DEV_TOOLS) window.__SHOTTER__ = {
   getCareer: () => ({ ...career, runXp, rank: rankInfo(career.xp).name }),
   getMusic: () => musicLevel(),
   buffs,
+  objectives,
+  forceObjective: (k) => { startObjective(k); return objectives.state; },
   errors: [],
 };
 window.addEventListener("error", (e) => {

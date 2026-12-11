@@ -1,6 +1,6 @@
 # SHOTTER DE BARRIO — Operación Arena
 
-![CI](https://img.shields.io/badge/tests-95%2F95%20passing-brightgreen)
+![CI](https://img.shields.io/badge/tests-103%2F103%20passing-brightgreen)
 ![Three.js](https://img.shields.io/badge/three.js-r170-orange)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -165,6 +165,16 @@ Tres niveles seleccionables en Ajustes (persisten):
 - **Oleadas especiales** (desde la 3, sin jefe): noche cerrada, tormenta, banco de
   niebla, tormenta de arena, escuadrón de tiradores o presa rápida (más bots, más
   veloces). Banner de aviso al empezar.
+- **Objetivos de oleada v1.83** (desde la 2, nunca en oleada de jefe): misiones
+  bonus que se superponen a la oleada normal, con panel de icono, barra de
+  progreso y distancia al punto — **🛡 DEFENDE LA ZONA** (un anillo verde sobre
+  la calzada: los enemigos que entran la rompen y si cae la integridad, fallo;
+  si aguanta hasta despejar la oleada, cumplido), **🎯 BLANCO PRIORITARIO** (un
+  élite dorado marcado con el doble de vida: la oleada no termina hasta que
+  cae) y **🆘 RESCATA AL CIVIL** (acércate 2,5 s para liberarlo y escórtalo
+  hasta el punto de extracción en el extremo opuesto de la calzada). Cumplirlo
+  da puntos extra, XP y un suministro de munición/botiquín sobre el punto del
+  objetivo; fallarlo no resta, solo pierdes el bonus.
 - **Oleadas BLINDADOS y VETERANOS**: los BLINDADOS llegan con tinte azul-acero y
   +40 % de vida (soltan placas al caer); los VETERANOS despliegan más élités y
   todos se mueven más rápido.
@@ -232,10 +242,11 @@ El layout se guarda en `localStorage` y sobrevive recargas.
 
 ## Pruebas
 
-`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **95 verificaciones**:
+`tools_test.py` (Playwright + Chromium, funciona con render por software) cubre **103 verificaciones**:
 carga, menús, movimiento, cadencia, recarga, **cambio de armas**, **granadas**, oleadas, kills,
-puntuación, **carrera (XP y rango)**, daño, pausa, game over, ajustes, calidad, y en móvil emulado:
-los 9 botones, joystick, mirada por arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
+puntuación, **objetivos de oleada (defensa, blanco, rescate)**, **carrera (XP y rango)**, daño,
+pausa, game over, ajustes, calidad, y en móvil emulado: los 9 botones, joystick, mirada por
+arrastre, editor de layout y persistencia. CI en GitHub Actions incluida.
 
 ```sh
 pip install playwright && python -m playwright install chromium
@@ -243,7 +254,7 @@ python -m http.server 8877 &
 python tools_test.py
 ```
 
-Estado: **95/95 en verde**, 0 errores de consola.
+Estado: **103/103 en verde**, 0 errores de consola.
 
 ## Estructura
 
@@ -259,6 +270,7 @@ src/player.js            movimiento, colisiones, cámara, vida
 src/weapons.js           rifle + escopeta, hitscan, ADS, WeaponManager
 src/grenades.js          granadas con física y explosión
 src/enemies.js           4 clases de bots con IA + perro y jefe (cuerpos GLB)
+src/objectives.js        objetivos de oleada: defensa, blanco prioritario, rescate
 src/pickups.js           botín (munición / vida)
 src/world.js             mapa procedural detallado
 src/fx.js                partículas, explosiones, polvo, casquillos
@@ -269,7 +281,7 @@ src/settings.js          ajustes persistentes y perfiles de calidad
 vendor/                  three.js r170 + addons
 tools_blender_models.py  generador headless de los GLB (Blender 4.3)
 tools_modelview.html     visor de los GLB para comprobación visual
-tools_test.py            batería de pruebas Playwright (95 checks)
+tools_test.py            batería de pruebas Playwright (103 checks)
 .github/workflows/       CI de pruebas
 ```
 
