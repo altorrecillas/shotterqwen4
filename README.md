@@ -47,6 +47,11 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - Headshots ×2.2, **vida autorregenerante**, caída de daño con la distancia, dispersión dinámica, **ADS con mira de punto rojo
   y zoom de FOV**, recoil con recuperación, casquillos con física, **impactos de sangre** y
   **balanceo del arma con la mirada**.
+- **Feedback de disparo v1.82**: trazadoras que **vuelan** del cañón al impacto (~340 m/s,
+  no una línea estática), **destello de luz dinámica** en cada impacto (lee en zonas
+  oscuras), polvo y sangre en **dos capas**, agujeros de bala con **tamaño aleatorio** que
+  se desvanecen al reciclarse (ya no desaparecen de golpe) y humo pólvora en la boca del
+  cañón.
 - **Cuerpo a cuerpo** (`V`/`F` o botón CUCHILLO en móvil): tajada animada con alcance real,
   muerte instantánea y decal de sangre.
 - **Deslizamiento táctico**: agacharse en pleno esprint lanza una embestida baja y rápida

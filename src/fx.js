@@ -6,6 +6,8 @@ import { sfx } from "./audio.js";
 // materiales propios (los compartidos no se tocan — el llamador los pasa
 // en `keep` si procede)
 const _smokeTmp = new THREE.Vector3();
+const _tvA = new THREE.Vector3();
+const _tvB = new THREE.Vector3();
 
 export function disposeTree(root, keep = null) {
   root.traverse((o) => {
@@ -132,8 +134,10 @@ export class FXManager {
     this.puffPool = [];
 
     // --- trazadoras ---
+    // v1.82: el segmento brillante VIAJA del cañón al impacto (antes era una
+    // línea estática de 0.07 s que apenas se leía)
     this.tracers = [];
-    const tracerGeo = new THREE.CylinderGeometry(0.02, 0.02, 1, 4, 1, true);
+    const tracerGeo = new THREE.CylinderGeometry(0.026, 0.026, 1, 4, 1, true);
     tracerGeo.translate(0, 0.5, 0);
     tracerGeo.rotateX(Math.PI / 2); // a lo largo de +Z
     for (let i = 0; i < 24; i++) {
@@ -143,7 +147,7 @@ export class FXManager {
       m.visible = false;
       m.frustumCulled = false;
       scene.add(m);
-      this.tracers.push({ mesh: m, life: 0 });
+      this.tracers.push({ mesh: m, life: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), len: 1, maxLife: 0.07 });
     }
     this.tracerCursor = 0;
 
@@ -151,6 +155,13 @@ export class FXManager {
     this.decals = [];
     this.decalPool = [];
     this.decalGeo = new THREE.PlaneGeometry(0.22, 0.22);
+
+    // v1.82: destello de luz en el impacto — UNA PointLight compartida cuya
+    // intensidad decae en 90 ms. Los impactos "leen" en zonas oscuras sin
+    // apilar luces por disparo (recompilaría el shader en cada una)
+    this._impLight = new THREE.PointLight(0xffd090, 0, 7, 2);
+    this._impT = 0;
+    scene.add(this._impLight);
 
     // --- casquillos ---
     this.shells = [];
@@ -222,15 +233,23 @@ export class FXManager {
   }
 
   impact(point, normal, kind = "world") {
-    const n = Math.floor((kind === "flesh" ? 10 : 14) * this.quality.particles);
-    const col = kind === "flesh" ? 0xff5030 : 0xffc860;
-    this._emitSparks(point, normal, n, col);
-    if (kind !== "flesh") {
-      this._addDecal(point, normal);
-      this._puff(point, 0.35, 0.5, 0xb0a890, 0.45);
+    const flesh = kind === "flesh";
+    // v1.82: chispas + polvo/sangre en DOS capas + destello de luz de 90 ms
+    const n = Math.floor(14 * this.quality.particles);
+    this._emitSparks(point, normal, n, flesh ? 0xff5030 : 0xffc860);
+    if (flesh) {
+      this._puff(point, 0.26, 0.35, 0xc03820, 0.55); // neblina fina
+      this._puff(point, 0.36, 0.5, 0x771608, 0.5);   // tope oscuro
+      this._impLight.color.setHex(0xff5030);
     } else {
-      this._puff(point, 0.3, 0.4, 0x992211, 0.5);
+      this._addDecal(point, normal);
+      this._puff(point, 0.35, 0.5, 0xb0a890, 0.45);  // polvo claro
+      this._puff(point, 0.22, 0.4, 0x8a8272, 0.35);  // nube de escombro
+      this._impLight.color.setHex(0xffd090);
     }
+    this._impLight.position.copy(point).addScaledVector(normal, 0.25);
+    this._impLight.intensity = flesh ? 6 : 9;
+    this._impT = 0.09;
   }
 
   _emitSparks(point, normal, count, color) {
@@ -262,6 +281,9 @@ export class FXManager {
         polygonOffset: true, polygonOffsetFactor: -4,
       }));
     }
+    d.material.opacity = 1; // el pool reutiliza materiales con tinte del desvanecido
+    const s = 0.75 + Math.random() * 0.6; // v1.82: ningún agujero igual a otro
+    d.scale.set(s, s, 1);
     d.position.copy(point).addScaledVector(normal, 0.015);
     d.lookAt(point.x + normal.x, point.y + normal.y, point.z + normal.z);
     d.rotateZ(Math.random() * Math.PI);
@@ -392,6 +414,24 @@ export class FXManager {
       this._shockRing.material.opacity = 0.75 * (1 - k);
       if (this._shockT <= 0) this._shockRing.visible = false;
     }
+    // destello del impacto (v1.82)
+    if (this._impT > 0) {
+      this._impT -= dt;
+      this._impLight.intensity = Math.max(0, this._impT / 0.09) * 9;
+    }
+    // los decals se desvanecen en sus últimos 2 s y se reciclan: ya no
+    // desaparecen de golpe al cumplirse sus 12 s (v1.82)
+    for (let i = this.decals.length - 1; i >= 0; i--) {
+      const d = this.decals[i];
+      d.life -= dt;
+      if (d.life <= 2) d.mesh.material.opacity = Math.max(0, d.life / 2);
+      if (d.life <= 0) {
+        d.mesh.visible = false;
+        this.scene.remove(d.mesh);
+        this.decalPool.push(d.mesh);
+        this.decals.splice(i, 1);
+      }
+    }
   }
 
   // onda de choque expandiéndose por el suelo (pisotón del jefe, muerte del jefe)
@@ -421,16 +461,24 @@ export class FXManager {
   tracer(from, to, color = 0xffd980) {
     const t = this.tracers[this.tracerCursor];
     this.tracerCursor = (this.tracerCursor + 1) % this.tracers.length;
+    t.from.copy(from);
+    t.to.copy(to);
+    t.len = Math.max(0.5, t.from.distanceTo(t.to));
+    // ~340 m/s: el segmento cruza la avenida en un santiamén pero se alcanza
+    // a leer; los impactos cortos duran lo suyo para no parpadear
+    t.maxLife = Math.max(0.04, t.len / 340);
+    // longitud del segmento brillante: proporcional al tiro, con tope
+    t.segLen = Math.min(4, Math.max(1.4, t.len * 0.22));
+    t.life = t.maxLife;
     const m = t.mesh;
-    m.position.copy(from);
-    const dir = to.clone().sub(from);
-    const len = dir.length();
-    m.lookAt(to);
-    m.scale.set(1, 1, len);
     m.material.color.setHex(color);
-    m.material.opacity = 0.9;
+    m.material.opacity = 1;
+    // arranque en el cañón: si se renderiza antes del próximo update, el
+    // segmento ya está donde debe (un polvillo de 5 cm en vez de un tironcillo)
+    m.position.copy(from);
+    m.scale.set(1, 1, 0.05);
+    m.lookAt(to);
     m.visible = true;
-    t.life = 0.07;
   }
 
   shell(pos, rightVec) {
@@ -543,12 +591,23 @@ export class FXManager {
       p.sprite.position.y += dt * 0.5;
     }
 
-    // trazadoras
+    // trazadoras — el segmento brillante VIAJA del cañón al impacto (~340 m/s)
     for (const t of this.tracers) {
       if (t.life <= 0) continue;
       t.life -= dt;
-      t.mesh.material.opacity = Math.max(0, t.life / 0.07) * 0.9;
-      if (t.life <= 0) t.mesh.visible = false;
+      const m = t.mesh;
+      if (t.life <= 0) { m.visible = false; continue; }
+      const dir = _tvA.copy(t.to).sub(t.from);
+      const len = dir.length() || 1;
+      dir.multiplyScalar(1 / len);
+      const head = (1 - t.life / t.maxLife) * len;   // punta del segmento
+      const seg = Math.min(t.segLen, head);          // la cola no pasa del cañón
+      m.position.copy(t.from).addScaledVector(dir, head - seg);
+      _tvB.copy(t.from).addScaledVector(dir, head);
+      m.lookAt(_tvB);
+      m.scale.set(1, 1, Math.max(0.05, seg));
+      // brillo pleno en vuelo; se apaga en el último 20% al llegar
+      m.material.opacity = t.life > t.maxLife * 0.2 ? 1 : t.life / (t.maxLife * 0.2);
     }
 
     // escombros de explosiones
