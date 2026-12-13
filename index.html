@@ -153,6 +153,8 @@
     <div id="install-help" class="hidden"></div>
     <div id="menu-footer">Three.js r170 · FPS arcade por oleadas · <span id="menu-best"></span></div>
   </div>
+  <!-- v1.93: versión del juego en una esquina del menú inicial -->
+  <div id="menu-version"></div>
 </div>
 
 <!-- ===================== Ajustes ===================== -->
@@ -224,8 +226,12 @@
     </div>
     <div class="panel-buttons">
       <button id="btn-edit-controls" class="btn">✥ MOVER BOTONES TÁCTILES</button>
+      <!-- v1.93: opción de instalar que solo aparece cuando el navegador no
+           permite identificar si la app ya está instalada (ver main.js) -->
+      <button id="btn-settings-install" class="btn hidden">⬇ INSTALAR APP</button>
       <button id="btn-settings-back" class="btn btn-primary">VOLVER</button>
     </div>
+    <div id="settings-install-help" class="hidden"></div>
     <div id="app-version"></div>
   </div>
 </div>

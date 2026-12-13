@@ -1226,6 +1226,7 @@ $("btn-help-back").addEventListener("click", () => { sfx.click(); hideAllOverlay
 
 // ---------------- ajustes UI ----------------
 $("app-version").textContent = "v" + VERSION;
+$("menu-version").textContent = "v" + VERSION; // v1.93: esquina del menú inicial
 
 function syncSettingsUI() {
   $("set-difficulty").value = settings.difficulty;
@@ -1744,45 +1745,83 @@ if ("serviceWorker" in navigator) {
   else window.addEventListener("load", regSW, { once: true });
 }
 
-// ===== instalación PWA + pantalla completa (v1.88) =====
+// ===== instalación PWA + pantalla completa (v1.88; v1.93: detección) =====
 // Chrome/Edge/Android ofrecen beforeinstallprompt → el botón ⬇ dispara el
-// prompt nativo. iOS nunca lo ofrece: ahí el botón está siempre visible y al
-// pulsarlo muestra las instrucciones de «Añadir a pantalla de inicio» (la
-// app instalada abre a pantalla completa gracias a display:fullscreen).
+// prompt nativo. iOS nunca lo ofrece: ahí el botón muestra las instrucciones
+// de «Añadir a pantalla de inicio» (la app instalada abre a pantalla
+// completa gracias a display:fullscreen).
+// v1.93: si la app YA está instalada, el botón de instalar no vuelve a
+// salir. La detección mira todos los display-mode de app instalada: el
+// manifest usa display:fullscreen y la comprobación vieja solo miraba
+// standalone, así que en Android el botón seguía apareciendo dentro de la
+// propia app instalada. navigator.standalone cubre al iOS Safari. Si el
+// navegador no permite identificarlo, el botón del menú se queda oculto y
+// la opción de instalar vive dentro de Ajustes.
 let deferredInstall = null;
-const btnInstall = document.getElementById("btn-install");
-const installHelp = document.getElementById("install-help");
-const standalone = matchMedia("(display-mode: standalone)").matches || !!navigator.standalone;
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
   || (navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1);
-// en móvil el botón SIEMPRE está visible (iOS y Firefox de Android no ofrecen
-// beforeinstallprompt); al pulsarlo sin prompt pendiente muestra la ayuda
-if (!standalone && (isIOS || isMobile)) btnInstall.classList.remove("hidden");
+
+// true = instalada · false = no instalada · null = no se puede identificar
+function isPWAInstalled() {
+  try {
+    if (typeof matchMedia !== "function") return null;
+    const m = (q) => matchMedia(q).matches;
+    if (m("(display-mode: browser)")) return false;
+    if (m("(display-mode: standalone)") || m("(display-mode: minimal-ui)")
+      || m("(display-mode: fullscreen)") || m("(display-mode: window-controls-overlay)")) return true;
+    if (typeof navigator.standalone === "boolean") return navigator.standalone; // iOS
+    return null;
+  } catch { return null; }
+}
+const installed = isPWAInstalled();
+
+const INSTALL_HELP_HTML = isIOS
+  ? 'En iPhone/iPad: pulsa el botón <b>Compartir</b> (cuadrado con la flecha ↑) y elige <b>«Añadir a la pantalla de inicio»</b> — el juego se instala y abre a pantalla completa.'
+  : 'Menú <b>⋮</b> del navegador → <b>«Instalar app»</b> (o <b>«Añadir a pantalla de inicio»</b>) — el juego se instala y abre a pantalla completa.';
+
+const btnInstall = document.getElementById("btn-install");
+const installHelp = document.getElementById("install-help");
+const btnSettingsInstall = $("btn-settings-install");
+const settingsInstallHelp = $("settings-install-help");
+
+function hideInstallUI() {
+  btnInstall.classList.add("hidden");
+  installHelp.classList.add("hidden");
+  btnSettingsInstall.classList.add("hidden");
+  settingsInstallHelp.classList.add("hidden");
+}
+function wireInstall(btn, helpEl) {
+  btn.addEventListener("click", async () => {
+    if (deferredInstall) {
+      deferredInstall.prompt();
+      try { await deferredInstall.userChoice; } catch {}
+      deferredInstall = null;
+      hideInstallUI();
+      return;
+    }
+    if (helpEl.classList.contains("hidden")) helpEl.innerHTML = INSTALL_HELP_HTML;
+    helpEl.classList.toggle("hidden");
+  });
+}
+
+if (installed === false) {
+  // no instalada (identificado): el botón del menú como siempre; en móvil
+  // SIEMPRE visible (iOS y Firefox de Android no ofrecen beforeinstallprompt)
+  if (isIOS || isMobile) btnInstall.classList.remove("hidden");
+  wireInstall(btnInstall, installHelp);
+} else if (installed === null) {
+  // no se puede identificar: la opción de instalar vive en Ajustes
+  btnSettingsInstall.classList.remove("hidden");
+  wireInstall(btnSettingsInstall, settingsInstallHelp);
+}
+// installed === true: ya instalada → ningún botón de instalación aparece
+
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   deferredInstall = e;
-  if (!standalone) btnInstall.classList.remove("hidden");
+  if (installed === false) btnInstall.classList.remove("hidden");
 });
-btnInstall.addEventListener("click", async () => {
-  if (deferredInstall) {
-    deferredInstall.prompt();
-    try { await deferredInstall.userChoice; } catch {}
-    deferredInstall = null;
-    btnInstall.classList.add("hidden");
-    installHelp.classList.add("hidden");
-    return;
-  }
-  if (installHelp.classList.contains("hidden")) {
-    installHelp.innerHTML = isIOS
-      ? 'En iPhone/iPad: pulsa el botón <b>Compartir</b> (cuadrado con la flecha ↑) y elige <b>«Añadir a la pantalla de inicio»</b> — el juego se instala y abre a pantalla completa.'
-      : 'Menú <b>⋮</b> del navegador → <b>«Instalar app»</b> (o <b>«Añadir a pantalla de inicio»</b>) — el juego se instala y abre a pantalla completa.';
-  }
-  installHelp.classList.toggle("hidden");
-});
-window.addEventListener("appinstalled", () => {
-  btnInstall.classList.add("hidden");
-  installHelp.classList.add("hidden");
-});
+window.addEventListener("appinstalled", hideInstallUI);
 
 // pantalla completa con prefijos webkit (Safari/Chrome antiguos). iPhone no
 // expone la API para páginas (solo vídeo): ahí manda display:fullscreen del

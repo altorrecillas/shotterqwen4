@@ -344,8 +344,19 @@ body {
 #subtitle { letter-spacing: .55em; font-size: clamp(11px, 2vw, 16px); color: #9fb4c4; margin: 6px 0 34px; }
 #loading-text { color: #9fb4c4; letter-spacing: .3em; animation: blink 1.4s infinite; }
 #menu-footer { margin-top: 40px; font-size: 11px; color: #5c6f7e; letter-spacing: .1em; }
-#install-help { max-width: 430px; margin: 6px auto 0; font-size: 12px; line-height: 1.55; color: #8fa3b0; letter-spacing: .04em; text-align: center; }
-#install-help b { color: #b9c9d4; }
+/* v1.93: la versión actual, pequeña y en una esquina del menú inicial.
+   position:fixed para que no se mueva si el menú hace scroll en pantallas
+   pequeñas (#menu.overlay lleva backdrop-filter:none, así que no crea el
+   bloque de containing que rompería el fixed) */
+#menu-version {
+  position: fixed;
+  right: calc(10px + env(safe-area-inset-right));
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  font-size: 11px; letter-spacing: .08em; color: #5c6f7e;
+  pointer-events: none; user-select: none; -webkit-user-select: none;
+}
+#install-help, #settings-install-help { max-width: 430px; margin: 6px auto 0; font-size: 12px; line-height: 1.55; color: #8fa3b0; letter-spacing: .04em; text-align: center; }
+#install-help b, #settings-install-help b { color: #b9c9d4; }
 
 .menu-buttons { display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .btn {
