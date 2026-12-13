@@ -22,6 +22,24 @@
 <!-- PWA (v1.85): instalable y jugable sin conexión (sw.js) -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
+<!-- v1.91: preload de los GLB de la primera tanda (EARLY en models.js: las
+     4 armas de viewmodel + los 6 props del barrio del menú). Empiezan a
+     bajar en paralelo con los módulos JS, así el preloadModels() bloqueante
+     del arranque los encuentra ya casi en caché. El atributo crossorigin es
+     OBLIGATORIO: sin él el preload no casa con el fetch del FileLoader de
+     three (verificado: 2 peticiones sin crossorigin, 1 con). Los GLB de la
+     segunda tanda (LATE) NO se precargan a propósito: compiten con el
+     arranque y se piden en segundo plano al pulsar JUGAR. -->
+<link rel="preload" as="fetch" href="assets/rifle.glb" crossorigin="anonymous">
+<link rel="preload" as="fetch" href="assets/shotgun.glb" crossorigin="anonymous">
+<link rel="preload" as="fetch" href="assets/smg.glb" crossorigin="anonymous">
+<link rel="preload" as="fetch" href="assets/lmg.glb" crossorigin="anonymous">
+<link rel="preload" as="fetch" href="assets/stall.glb" crossorigin="anonymous">
+<link rel="preload" as="fetch" href="assets/dumpster.glb" crossorigin="anonymous">
+<link rel="preload" as="fetch" href="assets/crate.glb" crossorigin="anonymous">
+<link rel="preload" as="fetch" href="assets/ac.glb" crossorigin="anonymous">
+<link rel="preload" as="fetch" href="assets/barrel.glb" crossorigin="anonymous">
+<link rel="preload" as="fetch" href="assets/container.glb" crossorigin="anonymous">
 <script type="importmap">
 {
   "imports": {
