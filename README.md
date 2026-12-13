@@ -142,9 +142,14 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - **PWA instalable (v1.85, v1.88)**: `manifest.webmanifest` con iconos (incluido maskable) y
   service worker que precachea el shell y rellena la caché al vuelo — tras una primera
   partida el juego va **sin conexión**. Botón ⬇ INSTALAR en el menú: en Chrome/Android
-  dispara el prompt nativo (`beforeinstallprompt`); en iOS el botón está **siempre
-  visible** y muestra las instrucciones de Compartir → Añadir a pantalla de inicio.
-  La app instalada abre a pantalla completa (`display: fullscreen`).
+  dispara el prompt nativo (`beforeinstallprompt`); en iOS muestra las instrucciones de
+  Compartir → Añadir a pantalla de inicio. Si la app **ya está instalada** el botón no
+  vuelve a salir (v1.93: detección por `display-mode` fullscreen/standalone y
+  `navigator.standalone`; antes solo se miraba `standalone` y en Android el botón seguía
+  apareciendo dentro de la propia app instalada). Si el navegador no permite identificarlo,
+  la opción de instalar se mueve a **Ajustes**. La app instalada abre a pantalla completa
+  (`display: fullscreen`). El menú inicial muestra la **versión actual en una esquina**
+  (v1.93).
 - **Pantalla completa en móvil (v1.88)**: al pulsar JUGAR se pide pantalla completa y
   orientación apaisada (el gesto de pulsar habilita la API en Android); en la pausa hay
   un botón ⛶ para entrar/salir. En iPhone la API no existe para páginas — ahí manda el
