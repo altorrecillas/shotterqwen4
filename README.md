@@ -151,6 +151,10 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
   modo instalable de arriba.
 - Joystick (fijo o dinámico) + zona de mirada + 9 botones: DISPARAR, APUNTAR, SALTAR, RECARGA,
   AGACHAR, ESPRINT, ARMA, GRENA, CUCHILLO.
+- **Disposición táctil (v1.89)**: los botones se apoyan abajo pegados al borde derecho
+  (DISPARAR bajo el pulgar), munición + arma arriba a la izquierda sobre la vida en
+  formato compacto, radar reducido a 96 px, granadas arriba a la derecha y brújula
+  oculta; el layout de escritorio no cambia.
 - **Háptica (v1.87)**: vibración háptica al pulsar botones, impactar un enemigo (toque seco,
   más fuerte al abatir), recibir daño (doble pulso; metálico si absorbe la placa) y al caer.
   Se activa o desactiva en Ajustes → **Vibración (háptica)**; en escritorio sin motor de
@@ -245,6 +249,16 @@ transformaciones horneadas. Los clones GLB se fusionan **en celdas de rejilla de
 para no perder el frustum culling (un lote único de la ciudad obligaba a procesar toda la
 geometría cada frame); los blancos de bala (`rayTargets`) se redirigen a las mallas
 fusionadas.
+**Optimización v1.90–v1.91**: matrices congeladas en los ~2.500 nodos estáticos
+(`matrixAutoUpdate = false`, con whitelist `userData.dyn` para cámara, sol, farolas,
+bisagras y bandadas); culling de sombras por distancia en enemigos (sin `castShadow`
+más allá de 60 m); carga de GLB en dos tandas (10 bloqueantes al arrancar, 5 en
+segundo plano al pulsar JUGAR, con respaldo procedural); farolas fundidas poste + brazo
+(4 hijas por farola, derribo y raycast intactos); `preload` de los GLB de la primera
+tanda para que empiecen a bajar junto con los módulos JS; radar redibujado a 20 Hz en
+vez de por frame; y límite de voces de audio posicionales: al saturar se descartan
+primero las ambientales (pasos, aves, gatos, alarmas, impactos lejanos) mientras
+disparos y explosiones suenan siempre.
 
 ## Modelos 3D (Blender)
 
