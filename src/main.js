@@ -23,6 +23,7 @@ import { Grenades } from "./grenades.js";
 import { Pickups } from "./pickups.js";
 import { HUD, isTouchDevice } from "./hud.js";
 import { TouchControls } from "./touch.js";
+import { createGamepad } from "./gamepad.js";
 import { resumeAudio, setVolume, sfx, startAmbient, stopAmbient, setAmbientTone, setRain, setSandAudio, thunder, setCombatIntensity, musicLevel, updateListener } from "./audio.js";
 
 // ---------------- estado global ----------------
@@ -308,6 +309,7 @@ const TOUCH_LOOK_BOOST = 3;
 const input = {
   moveX: 0, moveY: 0,
   touchMoveX: 0, touchMoveY: 0,
+  padMoveX: 0, padMoveY: 0, padSprint: false,
   lookDX: 0, lookDY: 0,
   fire: false, ads: false, jump: false, crouch: false,
   sprint: false, sprintToggle: false, joySprint: false,
@@ -315,6 +317,7 @@ const input = {
 };
 
 const touch = new TouchControls(document.body, input, camera);
+const gamepad = createGamepad(input); // v1.95: mando (RT/LT/sticks, mapeo estándar)
 
 let godMode = false; // depurable: las pruebas lo activan para no morir a mitad
 enemies.onPlayerHit = (dmg, fromPos) => {
@@ -1366,6 +1369,11 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden && S.mode === "playing") pauseGame();
 });
 
+// v1.95: aviso al conectar un mando (una sola vez por conexión)
+window.addEventListener("gamepadconnected", () => {
+  hud.toast("🎮 Mando conectado — RT dispara · LT apunta · sticks para mover/mirar", 3000);
+});
+
 // ---------------- bucle principal ----------------
 const clock = new THREE.Clock();
 
@@ -1393,16 +1401,19 @@ function frame() {
   }
 
   if (S.mode === "playing") {
-    // --- entrada combinada teclado + táctil (fuentes separadas, sin acumulación) ---
+    // --- mando: sondeo por frame (mover/mirar/disparar) antes de combinar ---
+    gamepad.poll();
+
+    // --- entrada combinada teclado + táctil + mando (fuentes separadas) ---
     const kb = {
       moveX: (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0),
       moveY: (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0),
       sprint: keys.has("ShiftLeft") || keys.has("ShiftRight"),
       crouch: keys.has("KeyC") || keys.has("ControlLeft"),
     };
-    input.moveX = THREE.MathUtils.clamp(kb.moveX + (input.touchMoveX || 0), -1, 1);
-    input.moveY = THREE.MathUtils.clamp(kb.moveY + (input.touchMoveY || 0), -1, 1);
-    input.sprint = kb.sprint || input.sprintToggle || input.joySprint;
+    input.moveX = THREE.MathUtils.clamp(kb.moveX + (input.touchMoveX || 0) + (input.padMoveX || 0), -1, 1);
+    input.moveY = THREE.MathUtils.clamp(kb.moveY + (input.touchMoveY || 0) + (input.padMoveY || 0), -1, 1);
+    input.sprint = kb.sprint || input.sprintToggle || input.joySprint || input.padSprint;
     input.crouch = kb.crouch || input.crouch;
 
     // --- cámara lenta de celebración (se recupera en 0.9 s) ---

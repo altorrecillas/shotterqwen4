@@ -301,6 +301,18 @@ procedural de óxido/madera/lona horneada en el GLB). El juego los carga con `GL
 | Inspeccionar arma | I |
 | Pausa | Esc |
 
+### Mando (gamepad, v1.95)
+Mapeo estándar (Xbox/PS), conectado en caliente con aviso en pantalla:
+
+| Acción | Botón |
+|---|---|
+| Mover / Esprintar a tope | Stick izquierdo |
+| Mirar (con curva fina) | Stick derecho |
+| Disparar / Apuntar | RT / LT |
+| Saltar / Agacharse | A / B |
+| Recargar / Cambiar arma | X / LB |
+| Granada / Cuchillo | RB / Y |
+
 ### Móvil
 Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizables: cluster en
 abanico estilo CODM/PUBG (disparo 1.6× el resto), iconos SVG nítidos, vidrio esmerilado con
