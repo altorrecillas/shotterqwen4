@@ -149,7 +149,8 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
   apareciendo dentro de la propia app instalada). Si el navegador no permite identificarlo,
   la opción de instalar se mueve a **Ajustes**. La app instalada abre a pantalla completa
   (`display: fullscreen`). El menú inicial muestra la **versión actual en una esquina**
-  (v1.93).
+  (v1.93) y en pantallas de poca altura (móvil apaisado) se compacta para caber
+  **entero sin desplazamiento** (v1.94).
 - **Pantalla completa en móvil (v1.88)**: al pulsar JUGAR se pide pantalla completa y
   orientación apaisada (el gesto de pulsar habilita la API en Android); en la pausa hay
   un botón ⛶ para entrar/salir. En iPhone la API no existe para páginas — ahí manda el
