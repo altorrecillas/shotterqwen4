@@ -35,8 +35,9 @@ export function setVolume(v) {
   if (master) master.gain.value = v / 100;
 }
 
-function noise(dur, { gain = 0.5, freq = 2000, type = "lowpass", q = 0.7, decay = null, attack = 0.001, pos = null } = {}) {
+function noise(dur, { gain = 0.5, freq = 2000, type = "lowpass", q = 0.7, decay = null, attack = 0.001, pos = null, amb = false } = {}) {
   if (!ensure()) return;
+  if (pos && !posVoice(dur, amb)) return; // v1.91: ambiental descartable si hay saturación
   const t = ctx.currentTime;
   const src = ctx.createBufferSource();
   src.buffer = noiseBuf;
@@ -52,8 +53,9 @@ function noise(dur, { gain = 0.5, freq = 2000, type = "lowpass", q = 0.7, decay 
   src.stop(t + dur + 0.05);
 }
 
-function tone(freq, dur, { gain = 0.3, type = "sine", slide = null, attack = 0.002, pos = null } = {}) {
+function tone(freq, dur, { gain = 0.3, type = "sine", slide = null, attack = 0.002, pos = null, amb = false } = {}) {
   if (!ensure()) return;
+  if (pos && !posVoice(dur, amb)) return; // v1.91: ambiental descartable si hay saturación
   const t = ctx.currentTime;
   const o = ctx.createOscillator();
   o.type = type; o.frequency.setValueAtTime(freq, t);
@@ -87,6 +89,26 @@ function pannerFor(pos) {
   p.connect(master);
   return p;
 }
+
+// ---- límite de voces posicionales (v1.91) ----
+// En combate denso (20 enemigos disparando, pasos, silbidos, impactos) cada
+// sonido posicional crea BufferSource/Osc + filtro + ganancia + PannerNode
+// HRTF; los HRTF son lo más caro de la mezcla y saturar el grafo de audio
+// provoca caídas. Se limita el total de voces posicionales simultáneas: al
+// llegar al tope se descartan primero las «ambientales» (pasos lejanos,
+// aves, gatos, alarmas, impactos lejanos, caídas de cuerpo — flag `amb`),
+// mientras que disparos, explosiones, gritos y feedback del jugador (que no
+// lo llevan) suenan siempre.
+const MAX_POS_VOICES = 16;
+let posVoices = 0;
+function posVoice(dur, ambient) {
+  if (posVoices >= MAX_POS_VOICES && ambient) return false;
+  posVoices++;
+  // +0.4 s de margen: la fuente para en dur+0.05 pero la cola del rampa puede quedar sonando
+  setTimeout(() => { posVoices--; }, (dur + 0.4) * 1000);
+  return true;
+}
+
 export function updateListener(pos, fwd, up) {
   if (!ctx) return;
   const l = ctx.listener;
@@ -127,28 +149,28 @@ export const sfx = {
   // pasos del enemigo: pisada grave con botas, a distancia (0..1 de ganancia)
   enemyStep(vol = 0.3, pos = null) {
     if (vol <= 0.01) return;
-    noise(0.06, { gain: 0.12 * vol, freq: 240 + Math.random() * 90, decay: 0.05, pos });
-    noise(0.035, { gain: 0.05 * vol, freq: 1300 + Math.random() * 500, type: "bandpass", q: 1.2, decay: 0.03, pos });
+    noise(0.06, { gain: 0.12 * vol, freq: 240 + Math.random() * 90, decay: 0.05, pos, amb: true });
+    noise(0.035, { gain: 0.05 * vol, freq: 1300 + Math.random() * 500, type: "bandpass", q: 1.2, decay: 0.03, pos, amb: true });
   },
   // pasas del perro: uñas de quitina contra el asfalto (rasguño doble y rápido)
   dogStep(vol = 0.3, pos = null) {
     if (vol <= 0.01) return;
-    noise(0.04, { gain: 0.11 * vol, freq: 1900 + Math.random() * 700, type: "bandpass", q: 2.2, decay: 0.035, pos });
-    setTimeout(() => noise(0.03, { gain: 0.06 * vol, freq: 2400 + Math.random() * 600, type: "bandpass", q: 2.5, decay: 0.025, pos }), 40 + Math.random() * 30);
+    noise(0.04, { gain: 0.11 * vol, freq: 1900 + Math.random() * 700, type: "bandpass", q: 2.2, decay: 0.035, pos, amb: true });
+    setTimeout(() => noise(0.03, { gain: 0.06 * vol, freq: 2400 + Math.random() * 600, type: "bandpass", q: 2.5, decay: 0.025, pos, amb: true }), 40 + Math.random() * 30);
   },
   // batido de alas de paloma: tres aletazos de ruido corto
   flap(vol = 0.4, pos = null) {
     if (vol <= 0.02) return;
     for (let i = 0; i < 3; i++) {
-      setTimeout(() => noise(0.04, { gain: 0.07 * vol, freq: 500 + Math.random() * 250, decay: 0.04, pos }), i * 95);
+      setTimeout(() => noise(0.04, { gain: 0.07 * vol, freq: 500 + Math.random() * 250, decay: 0.04, pos, amb: true }), i * 95);
     }
   },
   // maullido del gato del barrio: garrotillo breve con dos registros
   catMeow(vol = 0.5, pos = null) {
     if (vol <= 0.02) return;
     const g = 0.12 * vol;
-    tone(620, 0.16, { gain: g, type: "sawtooth", slide: 880, pos });
-    setTimeout(() => tone(840, 0.22, { gain: g * 0.8, type: "sawtooth", slide: 420, pos }), 140);
+    tone(620, 0.16, { gain: g, type: "sawtooth", slide: 880, pos, amb: true });
+    setTimeout(() => tone(840, 0.22, { gain: g * 0.8, type: "sawtooth", slide: 420, pos, amb: true }), 140);
   },
   // gruñido al recibir un impacto (esfuerzo breve y grave)
   grunt(pos = null) {
@@ -184,8 +206,8 @@ export const sfx = {
     const g = Math.max(0.05, 0.4 - dist * 0.03);
     for (let i = 0; i < 6; i++) {
       setTimeout(() => {
-        tone(880, 0.09, { gain: g, type: "square", pos });
-        tone(660, 0.09, { gain: g * 0.8, type: "square", pos });
+        tone(880, 0.09, { gain: g, type: "square", pos, amb: true });
+        tone(660, 0.09, { gain: g * 0.8, type: "square", pos, amb: true });
       }, i * 260);
     }
   },
@@ -249,7 +271,7 @@ export const sfx = {
   kill() { tone(700, 0.1, { gain: 0.3, type: "triangle", slide: 1400 }); tone(1050, 0.14, { gain: 0.22, slide: 2100 }); },
   // el gain decae con la distancia pero nunca se vuelve negativo: a
   // distancia extrema el ramp exponencial cruzaría cero y sonaría MÁS fuerte
-  impact(dist, pos = null) { noise(0.08, { gain: Math.max(0.02, Math.min(0.35, 0.3 - dist * 0.004)), freq: 1400, decay: 0.06, pos }); },
+  impact(dist, pos = null) { noise(0.08, { gain: Math.max(0.02, Math.min(0.35, 0.3 - dist * 0.004)), freq: 1400, decay: 0.06, pos, amb: true }); },
   reloadStart() { noise(0.05, { gain: 0.3, freq: 3000, type: "highpass" }); tone(500, 0.05, { gain: 0.15, type: "square" }); },
   // recarga de ametralladora: Metal pesado de caja y carrusel
   mgReloadStart() { noise(0.08, { gain: 0.32, freq: 1800, type: "highpass" }); tone(300, 0.09, { gain: 0.2, type: "square", slide: 160 }); },
@@ -262,10 +284,10 @@ export const sfx = {
   enemyReload(dist = 10, pos = null) {
     const g = Math.max(0, 1 - dist / 30) * 0.5;
     if (g <= 0.02) return;
-    noise(0.04, { gain: 0.14 * g, freq: 2600, type: "highpass", decay: 0.04, pos });
+    noise(0.04, { gain: 0.14 * g, freq: 2600, type: "highpass", decay: 0.04, pos, amb: true });
     setTimeout(() => {
-      noise(0.03, { gain: 0.08 * g, freq: 3400, type: "highpass", decay: 0.03, pos });
-      tone(700, 0.04, { gain: 0.05 * g, type: "square", slide: 1100, pos });
+      noise(0.03, { gain: 0.08 * g, freq: 3400, type: "highpass", decay: 0.03, pos, amb: true });
+      tone(700, 0.04, { gain: 0.05 * g, type: "square", slide: 1100, pos, amb: true });
     }, 240);
   },
   reloadDone() { noise(0.06, { gain: 0.35, freq: 2200, type: "highpass" }); tone(800, 0.06, { gain: 0.2, type: "square", slide: 1200 }); },
@@ -300,8 +322,8 @@ export const sfx = {
   bodyFall(dist, pos = null) {
     const v = Math.min(0.4, 0.34 - dist * 0.004);
     if (v <= 0.02) return;
-    noise(0.14, { gain: v * 0.8, freq: 300, decay: 0.12, pos });
-    tone(75, 0.16, { gain: v, type: "triangle", slide: 42, pos });
+    noise(0.14, { gain: v * 0.8, freq: 300, decay: 0.12, pos, amb: true });
+    tone(75, 0.16, { gain: v, type: "triangle", slide: 42, pos, amb: true });
   },
   swing() { noise(0.16, { gain: 0.22, freq: 900, decay: 0.14 }); tone(300, 0.1, { gain: 0.06, type: "sine", slide: 700 }); },
   // casquillo de latón al tintinear contra el suelo (dos chasqueos)
