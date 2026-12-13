@@ -320,10 +320,10 @@ body {
   background:
     radial-gradient(ellipse at 50% 42%, rgba(5,8,11,.18) 30%, rgba(5,8,11,.72) 100%);
   backdrop-filter: none;
-  /* el menú puede ser más alto que la pantalla (móvil en pie o apaisado):
-     se desplaza en vez de cortarse. margin:auto del hijo centra sin
-     recortar el desborde (el truco clásico de flex + overflow) */
-  overflow-y: auto; align-items: flex-start; -webkit-overflow-scrolling: touch;
+  /* el menú está compactado (media queries de poca altura) para caber
+     entero: ya no debe desplazarse nunca, ni por scroll táctil ni por
+     rubber-banding. overflow:hidden corta cualquier desborde residual. */
+  overflow: hidden; align-items: center;
 }
 #menu .menu-inner { margin: auto; }
 /* game over: la death cam del caído se ve detrás; el panel opaco lleva la legibilidad */
@@ -558,10 +558,21 @@ body.editing-touch .tbtn { border-style: dashed; }
   }
   #subtitle { letter-spacing: .3em; }
 }
-/* móvil apaisado (poca altura): el título no puede comerse la pantalla */
+/* móvil apaisado (poca altura): el menú debe CABER ENTERO sin scroll.
+   Antes título + subtítulo + botones + footer sumaban ~400 px en una
+   pantalla de ~390 px y el menú se podía desplazar unos píxeles. Todo se
+   compacta proporcionalmente (tipografía y áreas táctiles siguen cómodas)
+   y #menu.overlay deja de ser desplazable: overflow hidden + compacidad
+   garantizan que nada se mueva al tocar. */
 @media (max-height: 480px) {
-  #title, #title-sm { font-size: clamp(20px, 8vh, 44px); }
-  #subtitle { margin: 4px 0 18px; }
+  #title, #title-sm { font-size: clamp(20px, 7.2vh, 44px); }
+  #subtitle { margin: 4px 0 14px; }
+  .menu-inner { padding: 10px 16px; }
+  .menu-buttons { gap: 9px; }
+  .menu-buttons .btn {
+    min-width: 220px; padding: 9px 26px; font-size: 14px; letter-spacing: .18em;
+  }
+  #menu-footer { margin-top: 16px; font-size: 10px; }
 }
 /* ===== aviso de orientación en móvil (v1.85) ===== */
 #rotate-hint {
