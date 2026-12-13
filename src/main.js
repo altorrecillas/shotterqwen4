@@ -21,6 +21,7 @@ import { FXManager, DustField, disposeTree } from "./fx.js";
 import { Objectives, OBJ_KINDS, OBJ_INFO } from "./objectives.js";
 import { Grenades } from "./grenades.js";
 import { Pickups } from "./pickups.js";
+import { SupplyCaches } from "./caches.js"; // v1.97: suministros fijos del mapa
 import { HUD, isTouchDevice } from "./hud.js";
 import { TouchControls } from "./touch.js";
 import { createGamepad } from "./gamepad.js";
@@ -258,6 +259,7 @@ for (const w of weapons.list) {
 }
 const melee = new Melee(camera, fx);
 const pickups = new Pickups(scene);
+const caches = new SupplyCaches(scene, world.colliders); // v1.97: 8 cachés del barrio
 const hud = new HUD();
 const dust = new DustField(scene, Math.floor(170 * quality.particles), 32);
 
@@ -1553,6 +1555,21 @@ function frame() {
         player.health = Math.min(player.maxHealth, player.health + 30);
       }
     });
+    // v1.97: cachés fijas del mapa (salud/cartuchos/blindaje, reaparecen 45 s)
+    caches.update(gdt, player.pos, (kind) => {
+      if (kind === "ammo") {
+        const w = weapons.active;
+        w.reserve = Math.min(w.def.reserveMax, w.reserve + Math.ceil(w.def.magSize * 0.6));
+        hud.toast("📦 CARTUCHOS");
+      } else if (kind === "armor") {
+        player.armor = Math.min(player.maxArmor, player.armor + 25);
+        hud.toast("🛡 PLACAS DE BLINDAJE +25");
+      } else {
+        player.health = Math.min(player.maxHealth, player.health + 35);
+        hud.toast("✚ BOTIQUÍN +35");
+      }
+    });
+
     // cuenta atrás de potenciadores (y la cadencia vuelve a la normal al acabar)
     if (buffs.rapid > 0) {
       buffs.rapid -= gdt;
@@ -1884,6 +1901,7 @@ if (DEV_TOOLS) window.__SHOTTER__ = {
   quit: quitToMenu,
   settings,
   input,
+  caches, // v1.97: cachés de suministros (sondeo de pruebas)
   quality: () => quality.name,
   player, enemies, weapons, grenades, pickups, world, melee,
   scene,

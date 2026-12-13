@@ -1386,6 +1386,130 @@ export function createWorld(scene, quality) {
     };
   }
 
+  // ===== plaza central con fuente + rincón de mercado (v1.97) =====
+  // Plaza: slab de 20×20 en el bloque sureste del cruce (x 8..28, z -27..-7),
+  // fuente de piedra con agua en el centro, bancos, setos como cobertura y
+  // dos farolas. Mercado: cuatro puestos con toldo a rayas junto a la puerta
+  // de la tienda (la esquina noroeste del mapa ya estaba libre).
+  {
+    const PX = 18, PZ = -17; // centro de la plaza
+    // slab de pavimento (ligeramente elevado sobre la tierra)
+    box(concreteMat, 20, 0.06, 20, PX, 0.03, PZ);
+    // bordillo perimetral en las cuatro esquinas exteriores (sombrea el slab)
+    const curbMat = trimMat;
+    box(curbMat, 20.6, 0.14, 0.5, PX, 0.07, PZ - 10.3);
+    box(curbMat, 20.6, 0.14, 0.5, PX, 0.07, PZ + 10.3);
+    box(curbMat, 0.5, 0.14, 20, PX - 10.3, 0.07, PZ);
+    box(curbMat, 0.5, 0.14, 20, PX + 10.3, 0.07, PZ);
+
+    // --- fuente: pilón de piedra, plato de agua y chorro superior ---
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x9a938a, roughness: 0.85 });
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x35708e, roughness: 0.12, metalness: 0.05, emissive: 0x0a2432, emissiveIntensity: 0.4,
+    });
+    const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.15, 0.55, 18), stoneMat);
+    basin.position.set(PX, 0.28, PZ);
+    basin.castShadow = S; basin.receiveShadow = S;
+    scene.add(basin);
+    world.rayTargets.push(basin);
+    const water = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 0.06, 18), waterMat);
+    water.position.set(PX, 0.5, PZ);
+    scene.add(water);
+    const column = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.1, 10), stoneMat);
+    column.position.set(PX, 0.85, PZ);
+    column.castShadow = S;
+    scene.add(column);
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.55, 0.22, 14), stoneMat);
+    bowl.position.set(PX, 1.45, PZ);
+    bowl.castShadow = S;
+    scene.add(bowl);
+    collider(PX, PZ, 4.4, 4.4, 1.5);
+
+    // --- bancos de madera mirando a la fuente ---
+    const benchMat = plankMat;
+    const bench = (bx, bz, ry) => {
+      box(benchMat, 1.8, 0.09, 0.5, bx, 0.48, bz, ry);          // asiento
+      box(benchMat, 1.8, 0.5, 0.08, bx, 0.75, bz + (ry ? 0.24 : 0), ry); // respaldo
+      const lx = ry ? 0.75 : 0, lz = ry ? 0 : 0.75;             // patas
+      box(metalDark, 0.08, 0.44, 0.44, bx - lx, 0.24, bz - lz, ry);
+      box(metalDark, 0.08, 0.44, 0.44, bx + lx, 0.24, bz + lz, ry);
+      collider(bx, bz, ry ? 0.6 : 1.9, ry ? 1.9 : 0.6, 0.9);
+    };
+    bench(PX, PZ - 4.6, 0);
+    bench(PX, PZ + 4.6, 0);
+    bench(PX - 4.6, PZ, 1);
+    bench(PX + 4.6, PZ, 1);
+
+    // --- setos como cobertura en las cuatro esquinas de la plaza ---
+    const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x44562f, roughness: 0.95 });
+    for (const [hx, hz] of [[PX - 8.5, PZ - 8.5], [PX + 8.5, PZ - 8.5], [PX - 8.5, PZ + 8.5], [PX + 8.5, PZ + 8.5]]) {
+      box(hedgeMat, 3.0, 0.95, 0.85, hx, 0.48, hz);
+      collider(hx, hz, 3.0, 0.85, 0.95);
+    }
+
+    // --- farolas de la plaza (postes con head emissive, sin luz dinámica) ---
+    const lampHeadMat = new THREE.MeshStandardMaterial({
+      color: 0x2a2d31, emissive: 0xffd9a0, emissiveIntensity: 0.9, roughness: 0.5,
+    });
+    for (const [lx2, lz2] of [[PX - 9.2, PZ - 9.2], [PX + 9.2, PZ + 9.2]]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.08, 3.6, 8), metalDark);
+      pole.position.set(lx2, 1.8, lz2);
+      pole.castShadow = S;
+      scene.add(pole);
+      box(lampHeadMat, 0.42, 0.16, 0.42, lx2, 3.62, lz2);
+      collider(lx2, lz2, 0.3, 0.3, 3.6);
+    }
+
+    // --- papeleras junto a los bancos ---
+    for (const [tx, tz] of [[PX - 2.6, PZ - 4.6], [PX + 2.6, PZ + 4.6]]) {
+      const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.75, 10), metalDark);
+      bin.position.set(tx, 0.38, tz);
+      bin.castShadow = S;
+      scene.add(bin);
+      collider(tx, tz, 0.56, 0.56, 0.8);
+    }
+
+    // --- mercado: puestos con toldo a rayas junto a la tienda ---
+    const stripe = (a, b) => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const g = c.getContext("2d");
+      for (let i = 0; i < 8; i++) {
+        g.fillStyle = i % 2 ? a : b;
+        g.fillRect(i * 8, 0, 8, 64);
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, side: THREE.DoubleSide });
+    };
+    const stallMats = [stripe("#b8452e", "#e8dcc8"), stripe("#3f6ea8", "#e8e2d2"), stripe("#6a8a4a", "#e6dfc8")];
+    const stall = (sx, sz, ry, mat) => {
+      const ca = Math.cos(ry), sa = Math.sin(ry);
+      // tablero + patas
+      box(plankMat, 2.0, 0.09, 1.0, sx, 0.86, sz, ry);
+      for (const [ox, oz] of [[-0.9, -0.4], [0.9, -0.4], [-0.9, 0.4], [0.9, 0.4]]) {
+        box(metalDark, 0.07, 0.86, 0.07, sx + ox * ca - oz * sa, 0.43, sz + ox * sa + oz * ca, ry);
+      }
+      // toldo inclinado sobre dos postes traseros
+      const aw = box(mat, 2.3, 0.05, 1.5, sx, 2.2, sz, ry);
+      aw.rotation.x = 0.16;
+      for (const ox of [-1.05, 1.05]) {
+        box(metalDark, 0.06, 2.2, 0.06, sx + ox * ca + 0.6 * sa, 1.1, sz + ox * sa - 0.6 * ca, ry);
+      }
+      // mercancía: cajas y bultos sobre el tablero
+      box(plankMat, 0.42, 0.34, 0.42, sx - 0.6, 1.07, sz, ry);
+      box(plankMat, 0.34, 0.26, 0.34, sx + 0.55, 1.03, sz + 0.2, ry + 0.4);
+      collider(sx, sz, 2.2, 1.5, 2.3);
+    };
+    stall(-8.2, -18.2, 0, stallMats[0]);
+    stall(-4.8, -14.2, Math.PI / 2, stallMats[1]);
+    stall(-9.2, -12.6, 0.25, stallMats[2]);
+    // cajas apiladas junto a los puestos (cobertura baixa)
+    box(plankMat, 0.55, 0.55, 0.55, -6.6, 0.28, -19.6, 0.3);
+    box(plankMat, 0.5, 0.5, 0.5, -6.55, 0.83, -19.55, 0.7);
+    collider(-6.6, -19.6, 1.1, 1.1, 1.1);
+  }
+
   // ===== horizonte lejano: siluetas de la gran ciudad al fondo =====
   {
     const skyMat = new THREE.MeshBasicMaterial({ color: 0x8fa3b8, fog: false });
@@ -3729,6 +3853,8 @@ export function createWorld(scene, quality) {
       if (x > -20 && x < -10 && z > -28 && z < -20) continue;          // tienda
       if (x > -42 && x < -30 && z > -24 && z < -14) continue;          // garaje
       if (x > 35 && x < 45 && z > -26 && z < -18) continue;            // búnker
+      if (x > 7 && x < 29 && z > -28 && z < -6) continue;              // plaza (v1.97)
+      if (x > -11 && x < -3 && z > -21 && z < -11) continue;           // mercado (v1.97)
       const s = 0.7 + rng() * 0.9;
       for (let k = 0; k < 2 && gi < GRASS; k++) {
         eu.set(0, rng() * Math.PI + k * Math.PI / 2, 0);
@@ -3756,6 +3882,8 @@ export function createWorld(scene, quality) {
       if (Math.abs(x) < 10 || Math.abs(z) < 10) continue;
       if (x > -20 && x < -10 && z > -28 && z < -20) continue;
       if (x > -42 && x < -30 && z > -24 && z < -14) continue; // garaje
+      if (x > 7 && x < 29 && z > -28 && z < -6) continue;     // plaza (v1.97)
+      if (x > -11 && x < -3 && z > -21 && z < -11) continue;  // mercado (v1.97)
       eu.set(rng() * 0.4, rng() * Math.PI, rng() * 0.4);
       q.setFromEuler(eu);
       const s = 0.5 + rng() * 0.9;

@@ -31,6 +31,17 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 
 ## Características
 
+### Mapa
+- **Plaza central con fuente (v1.97)**: slab de pavimento con bordillo, fuente de
+  piedra con agua, bancos de madera, setos como cobertura, farolas y papeleras —
+  punto de referencia en el barrio.
+- **Rincón de mercado (v1.97)**: cuatro puestos con toldos a rayas junto a la
+  tienda, con mercancía y cajas apiladas (cobertura baja interesante).
+- **Cachés de suministros (v1.97)**: ocho crates militares repartidos por el
+  barrio (tienda, búnker, plaza, callejones y esquinas) que surten **botiquines,
+  cartuchos y placas de blindaje**. Al recogerlos se vacían y reaparecen a los
+  45 s (anillo tenue en el suelo mientras tanto): planifica rutas de supply.
+
 ### Combate
 - **Menú cinematográfico**: el barrio se ve en vivo detrás del menú con un fly-by
   a nivel de calle por la avenida principal.
