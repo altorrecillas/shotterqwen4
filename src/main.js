@@ -296,6 +296,15 @@ const grenades = new Grenades(scene, fx, world.colliders, {
   },
 });
 
+// v1.92: boost de la mirada táctil. Con el coeficiente de ratón
+// (0.0022 rad/px en player.look) un deslizamiento completo de la zona de
+// mirada (~460 px en un móvil apaisado) giraba solo ~58°: dar media vuelta
+// exigía varios swipes. Con ×3 un swipe entero gira ~175° y un movimiento
+// corto y rápido ~110°. El deslizador «Sensibilidad táctil» (20–300 %)
+// escala por encima de este boost y por fin se aplica: antes era UI muerta,
+// la mirada táctil usaba la sensibilidad de ratón.
+const TOUCH_LOOK_BOOST = 3;
+
 const input = {
   moveX: 0, moveY: 0,
   touchMoveX: 0, touchMoveY: 0,
@@ -1418,7 +1427,12 @@ function frame() {
 
     // --- mirada ---
     if ((input.lookDX || input.lookDY) && !S.deathCam) {
-      player.look(input.lookDX, input.lookDY, settings.sens / 100, settings.inverty);
+      // v1.92: en táctil la mirada usa settings.tsens × boost (el deslizador
+      // «Sensibilidad táctil» nunca se había aplicado: era UI muerta)
+      const tl = isTouchDevice() || isMobile;
+      player.look(input.lookDX, input.lookDY,
+        (tl ? settings.tsens * TOUCH_LOOK_BOOST : settings.sens) / 100,
+        settings.inverty);
       input.lookDX = 0; input.lookDY = 0;
     }
     applyAimAssist(dt);

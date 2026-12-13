@@ -160,8 +160,10 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
   Se activa o desactiva en Ajustes → **Vibración (háptica)**; en escritorio sin motor de
   vibración es un no-op silencioso.
 - **Editor de controles completo**: arrastra cada botón, cambia tamaño y opacidad, ocúltalos.
-  Modo zurdo (espeja el layout), joystick fijo/dinámico, sensibilidad táctil independiente,
-  asistencia de apuntado y **campo de visión ajustable (60–100°)**. Todo persiste en `localStorage`.
+  Modo zurdo (espeja el layout), joystick fijo/dinámico, **sensibilidad táctil con boost ×3
+  (v1.92)** —un solo deslizamiento gira ~180°; antes la mirada táctil usaba la sensibilidad de
+  ratón y el deslizador no se aplicaba—, asistencia de apuntado y **campo de visión ajustable
+  (60–100°)**. Todo persiste en `localStorage`.
 
 ### Dificultad
 Tres niveles seleccionables en Ajustes (persisten):
