@@ -24,6 +24,7 @@ import { Pickups } from "./pickups.js";
 import { HUD, isTouchDevice } from "./hud.js";
 import { TouchControls } from "./touch.js";
 import { createGamepad } from "./gamepad.js";
+import { setLoadPhase, loadDone } from "./boot-ui.js"; // v1.96: UI de carga (import pronto)
 import { resumeAudio, setVolume, sfx, startAmbient, stopAmbient, setAmbientTone, setRain, setSandAudio, thunder, setCombatIntensity, musicLevel, updateListener } from "./audio.js";
 
 // ---------------- estado global ----------------
@@ -212,6 +213,7 @@ await Promise.race([
   preloadModels().catch(() => { /* si falla, cada arma cae a procedural */ }),
   new Promise((r) => setTimeout(r, 3000)),
 ]);
+setLoadPhase("Construyendo el barrio");
 
 const world = createWorld(scene, quality);
 const fx = new FXManager(scene, quality);
@@ -1705,7 +1707,10 @@ function boot() {
   camera.lookAt(0, 2, 0);
   S.mode = "menu";
   S.tod = 0.7; setTodSky(0.7); // hora dorada para el fly-by del menú
-  $("loading").classList.add("hidden");
+  // v1.96: 100 % + fundido breve antes de ocultar (loadDone anima la salida)
+  setLoadPhase("Preparando el operativo");
+  loadDone();
+  setTimeout(() => $("loading").classList.add("hidden"), 400);
   frame();
 
   // menú: fly-by cinematográfico a nivel de calle por la avenida principal,

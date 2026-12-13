@@ -139,6 +139,11 @@ En el móvil: abre `http://IP-DE-TU-PC:8877` desde la misma red.
 - **Apaisado obligatorio (v1.85)**: en vertical la partida se pausa y aparece un aviso
   animado pidiendo girar el dispositivo (en Android se intenta además bloquear la
   orientación con la Screen Orientation API).
+- **Pantalla de carga con calidad (v1.96)**: logo con brillo pulsante, barra de
+  progreso con **porcentaje real** de los modelos GLB cargados, fases
+  («Cargando modelos 3D» → «Construyendo el barrio» → «Preparando el operativo»),
+  destello animado y fundido de salida. Las animaciones corren en el compositor
+  aunque el hilo principal esté bloqueado.
 - **PWA instalable (v1.85, v1.88)**: `manifest.webmanifest` con iconos (incluido maskable) y
   service worker que precachea el shell y rellena la caché al vuelo — tras una primera
   partida el juego va **sin conexión**. Botón ⬇ INSTALAR en el menú: en Chrome/Android
