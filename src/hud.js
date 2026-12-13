@@ -50,6 +50,7 @@ export class HUD {
     this._bannerT = 0;
     this._vigT = 0;
     this._killStreak = 0;
+    this._radarT = 1; // >= umbral: el primer update pinta el radar ya
   }
 
   show(on) {
@@ -107,7 +108,15 @@ export class HUD {
       if (this._vigT <= 0) this.el.damageVig.style.opacity = 0;
     }
 
-    this._drawRadar(state);
+    // v1.91: radar a 20 Hz en vez de a 60: el canvas 140×140 con sus marcas
+    // se redibuja 3× menos. A esta tasa el desplazamiento de las marcas
+    // sigue siendo fluido (a 5 m/s son 0,25 m por paso) y la brújula, que
+    // debe girar suave con la cámara, se pinta en todos los frames.
+    this._radarT += dt;
+    if (this._radarT >= 0.05) {
+      this._radarT = 0;
+      this._drawRadar(state);
+    }
     this._drawCompass(state);
   }
 
