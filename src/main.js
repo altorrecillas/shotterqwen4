@@ -175,6 +175,10 @@ let composer = null, bloomPass = null, smaaPass = null, gradePass = null, fxaaPa
 let dynScale = 1;
 const _sunV = new THREE.Vector3(); // scratch para el glare del sol
 function buildComposer() {
+  // v1.99: liberar los passes anteriores — EffectComposer.dispose() solo libera
+  // sus render targets internos; bloom/SMAA/grade/FXAA llevan RTs y texturas
+  // propios que quedaban huérfanos en VRAM en cada cambio de calidad
+  if (composer) for (const p of composer.passes) p.dispose?.();
   composer?.dispose?.();
   const samples = quality.antialias ? 4 : 0;
   const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
@@ -1189,6 +1193,7 @@ function quitToMenu() {
   touch.setEnabled(false);
   hud.show(false);
   stopAmbient();
+  kickMenuTick(); // v1.99: reactivar el fly-by si venía parado durante la partida
   cooking = false; cookT = 0; // la mecha no sobrevive al menú
   enemies.clear();
   pickups.clear();
@@ -1319,6 +1324,7 @@ function applyQuality() {
   scene.traverse((o) => { if (o.isMesh) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m) => m && (m.needsUpdate = true)); } });
   buildComposer();
   applyRendererSize();
+  world.refreshFog(quality); // v1.99: la base de la niebla sigue a la calidad nueva
 }
 
 // ---------------- editor táctil ----------------
@@ -1682,6 +1688,9 @@ function frame() {
       }
     }
 
+    // v1.99: el estado de la mira telescópica se asigna ANTES de hud.update —
+    // la opacidad de la cruz ya no va un frame por detrás al apuntar
+    hud.setScope(weapons.active.def.id === "sniper" && weapons.active.adsT > 0.75 && !weapons.reloading);
     // HUD
     hud.update(dt, {
       health: player.health, maxHealth: player.maxHealth,
@@ -1696,8 +1705,6 @@ function frame() {
     const bossAlive = enemies.enemies.find((e) => e.boss && e.alive);
     if (bossAlive) hud.setBoss(bossAlive.hp / bossAlive.maxHp, bossAlive.enraged);
     else hud.hideBoss();
-    // ocultación de mira telescópica del francotirador
-    hud.setScope(weapons.active.def.id === "sniper" && weapons.active.adsT > 0.75 && !weapons.reloading);
   }
 
   // render siempre (el menú muestra la escena de fondo)
@@ -1735,21 +1742,27 @@ function boot() {
   setTimeout(() => $("loading").classList.add("hidden"), 400);
   frame();
 
-  // menú: fly-by cinematográfico a nivel de calle por la avenida principal,
-  // con un vaivén suave de altura y la mirada hacia el horizonte
-  const menuTick = () => {
-    if (S.mode === "menu") {
-      weapons.active.setVisible(false); // sin arma en el menú (reset() la devuelve al jugar)
-      const t = performance.now() * 0.000045;
-      const x = Math.sin(t) * 46;
-      const ahead = Math.sin(t + 0.22) * 46;
-      camera.position.set(x, 5.5 + Math.sin(t * 2.3) * 1.6, 2.5 + Math.sin(t * 0.6) * 2);
-      camera.lookAt(ahead, 4.2 + Math.sin(t * 1.4), 0);
-    }
-    requestAnimationFrame(menuTick);
-  };
-  menuTick();
+  kickMenuTick();
 }
+
+// menú: fly-by cinematográfico a nivel de calle por la avenida principal,
+// con un vaivén suave de altura y la mirada hacia el horizonte.
+// v1.99: el bucle se detiene durante la partida (antes reprogrambaba un rAF
+// vacío por frame) y arranca de nuevo al volver al menú (quitToMenu).
+let menuRaf = 0;
+function menuTick() {
+  menuRaf = 0;
+  if (S.mode === "menu") {
+    weapons.active.setVisible(false); // sin arma en el menú (reset() la devuelve al jugar)
+    const t = performance.now() * 0.000045;
+    const x = Math.sin(t) * 46;
+    const ahead = Math.sin(t + 0.22) * 46;
+    camera.position.set(x, 5.5 + Math.sin(t * 2.3) * 1.6, 2.5 + Math.sin(t * 0.6) * 2);
+    camera.lookAt(ahead, 4.2 + Math.sin(t * 1.4), 0);
+  }
+  if (S.mode !== "playing") menuRaf = requestAnimationFrame(menuTick);
+}
+function kickMenuTick() { if (!menuRaf) menuTick(); }
 
 boot();
 

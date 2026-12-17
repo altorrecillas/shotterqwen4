@@ -28,7 +28,7 @@ function tick() {
   fill.style.width = pct.toFixed(1) + "%";
   pctEl.textContent = Math.round(pct) + "%";
 }
-setInterval(tick, 200);
+const tickId = setInterval(tick, 200);
 tick();
 
 /** Cambia el texto de fase (las «…» animadas son CSS). */
@@ -38,6 +38,7 @@ export function setLoadPhase(text) {
 
 /** 100 % + fundido de salida; el llamador oculta el overlay después. */
 export function loadDone() {
+  clearInterval(tickId); // v1.99: el tick a 5 Hz ya no tiene nada que pintar
   fill.style.width = "100%";
   pctEl.textContent = "100%";
   document.getElementById("loading").classList.add("load-done");

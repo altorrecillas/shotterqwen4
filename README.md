@@ -284,6 +284,15 @@ vez de por frame; y límite de voces de audio posicionales: al saturar se descar
 primero las ambientales (pasos, aves, gatos, alarmas, impactos lejanos) mientras
 disparos y explosiones suenan siempre.
 
+**Auditoría v1.99**: cambios de calidad 100 % en vivo (la niebla ya sigue al
+perfil nuevo sin recargar) y sin fuga de VRAM al reconstruir el composer
+(bloom/SMAA/grade/FXAA se liberan antes); **PWA arrancable sin conexión desde
+la instalación** (todos los módulos JS se precachean; los GLB no, y caen a
+geometría procedural si no llegan); accesibilidad `prefers-reduced-motion`
+(sin sacudida de cámara ni animaciones decorativas); y micro-ahorros: brújula
+a 30 Hz, tick de la pantalla de carga cancelado al terminar y bucle del fly-by
+del menú parado durante la partida.
+
 ## Modelos 3D (Blender)
 
 Los GLB de `assets/` se generan con un script headless de Blender 5.x:

@@ -11,6 +11,16 @@ body {
 .hidden { display: none !important; }
 /* v1.98: foco de navegación con mando (menupad.js) */
 .pad-focus { outline: 2px solid #ffd34d; outline-offset: 3px; }
+/* v1.99: respeto a la preferencia del SO de movimiento reducido — las
+   animaciones decorativas (pulso de jefe, brillos, fundidos) se apagan;
+   la sacudida de cámara ya se anula en player.js */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
 
 /* ---------- HUD ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }

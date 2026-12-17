@@ -4,6 +4,11 @@ import { resolveCollision } from "./world.js";
 import { sfx } from "./audio.js";
 import { resolveDifficulty, settings, haptic } from "./settings.js";
 
+// v1.99: preferencia del SO de movimiento reducido (accesibilidad): la
+// sacudida de cámara se anula; las animaciones CSS se desactivan en style.css
+const REDUCED_MOTION = typeof matchMedia === "function"
+  && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 const EYE_STAND = 1.62;
 const EYE_CROUCH = 1.05;
 const EYE_SLIDE = 0.72;
@@ -278,8 +283,9 @@ export class Player {
       : 0;
     const bobY = Math.sin(this.bobPhase * 2) * 0.035 * bobAmp;
     const bobX = Math.cos(this.bobPhase) * 0.02 * bobAmp;
-    // la sacudida respeta el ajuste de accesibilidad (0-100 %)
-    const shK = (settings.shake ?? 100) / 100;
+    // la sacudida respeta el ajuste de accesibilidad (0-100 %) y la
+    // preferencia del SO de movimiento reducido (v1.99: a cero)
+    const shK = REDUCED_MOTION ? 0 : (settings.shake ?? 100) / 100;
     const shX = (Math.random() - 0.5) * this.shake * 0.06 * shK;
     const shY = (Math.random() - 0.5) * this.shake * 0.06 * shK;
 

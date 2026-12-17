@@ -520,6 +520,10 @@ export function createWorld(scene, quality) {
     scene.fog.color.copy(world._fogBase || rainFogC)
       .lerp(rainFogC, r * 0.3).lerp(sandFogC, sd * 0.9).lerp(fogBankC, fg * 0.7);
   }
+  // v1.99: el cambio de calidad (AJUSTES) refresca la base de la niebla —
+  // antes los valores base se capturaban una sola vez y el cambio no
+  // se aplicaba hasta recargar la página
+  world.refreshFog = (q) => { fogBaseNear = q.fogNear; fogBaseFar = q.fogFar; applyFog(); };
   // banco de niebla: entra y sale suave (el modificador lo enciende y apaga)
   world.setFogBank = (on) => { world.weather.fogTarget = on ? 1 : 0; };
   world.updateFogBank = (dt) => {
@@ -3367,7 +3371,7 @@ export function createWorld(scene, quality) {
   // una farola averiada: su resplandor titila con material propio (main.js lo anima)
   world.lampGlows[5].material = glowMat.clone();
   world.badGlow = world.lampGlows[5];
-  const fogBaseNear = quality.fogNear, fogBaseFar = quality.fogFar;
+  let fogBaseNear = quality.fogNear, fogBaseFar = quality.fogFar; // v1.99: mutables (world.refreshFog)
   const sunDay = new THREE.Color(0xffe2b8), sunDusk = new THREE.Color(0xff9a50), sunNight = new THREE.Color(0x9fb6ff);
   const hemiDaySky = new THREE.Color(0xcfe0f2), hemiDuskSky = new THREE.Color(0x8a6a7a), hemiNightSky = new THREE.Color(0x16203a);
   const hemiDayGnd = new THREE.Color(0x9a8a66), hemiDuskGnd = new THREE.Color(0x5a4438), hemiNightGnd = new THREE.Color(0x0c0f16);
