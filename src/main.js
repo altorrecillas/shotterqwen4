@@ -22,6 +22,7 @@ import { Objectives, OBJ_KINDS, OBJ_INFO } from "./objectives.js";
 import { Grenades } from "./grenades.js";
 import { Pickups } from "./pickups.js";
 import { SupplyCaches } from "./caches.js"; // v1.97: suministros fijos del mapa
+import { createMenuPad } from "./menupad.js"; // v1.98: menús con mando (foco + A/B)
 import { HUD, isTouchDevice } from "./hud.js";
 import { TouchControls } from "./touch.js";
 import { createGamepad } from "./gamepad.js";
@@ -322,6 +323,7 @@ const input = {
 
 const touch = new TouchControls(document.body, input, camera);
 const gamepad = createGamepad(input); // v1.95: mando (RT/LT/sticks, mapeo estándar)
+const menuPad = createMenuPad(() => S.mode); // v1.98: foco de menús con mando
 
 let godMode = false; // depurable: las pruebas lo activan para no morir a mitad
 enemies.onPlayerHit = (dmg, fromPos) => {
@@ -1404,6 +1406,9 @@ function frame() {
     }
   }
 
+  // v1.98: navegación de menús con mando (inerte jugando/cargando)
+  menuPad.update();
+
   if (S.mode === "playing") {
     // --- mando: sondeo por frame (mover/mirar/disparar) antes de combinar ---
     gamepad.poll();
@@ -1902,6 +1907,7 @@ if (DEV_TOOLS) window.__SHOTTER__ = {
   settings,
   input,
   caches, // v1.97: cachés de suministros (sondeo de pruebas)
+  menuPad, // v1.98: foco de menús (sondeo de pruebas)
   quality: () => quality.name,
   player, enemies, weapons, grenades, pickups, world, melee,
   scene,

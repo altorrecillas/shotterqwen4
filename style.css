@@ -9,6 +9,8 @@ body {
 }
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .hidden { display: none !important; }
+/* v1.98: foco de navegación con mando (menupad.js) */
+.pad-focus { outline: 2px solid #ffd34d; outline-offset: 3px; }
 
 /* ---------- HUD ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }

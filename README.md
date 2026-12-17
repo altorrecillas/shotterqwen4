@@ -329,6 +329,11 @@ Mapeo estándar (Xbox/PS), conectado en caliente con aviso en pantalla:
 | Recargar / Cambiar arma | X / LB |
 | Granada / Cuchillo | RB / Y |
 
+Además, **los menús se navegan con el mando** (v1.98): stick/dpad mueve el foco
+(resalte dorado), **A confirma**, **B vuelve**; los deslizadores de ajustes se
+ajustan con izquierda/derecha y los checkboxes se conmutan. UX de consola
+completa sin soltar el mando.
+
 ### Móvil
 Joystick izquierdo, arrastre derecho para mirar y botones táctiles personalizables: cluster en
 abanico estilo CODM/PUBG (disparo 1.6× el resto), iconos SVG nítidos, vidrio esmerilado con
