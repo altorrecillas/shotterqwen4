@@ -1,7 +1,7 @@
 // Ajustes persistentes + perfiles de calidad
 // Versión del juego: se muestra en la esquina del panel de AJUSTES.
 // Súbelo en cada tanda de cambios.
-export const VERSION = "1.97";
+export const VERSION = "1.98";
 const LS_KEY = "shotter_settings_v1";
 // v1.89: se sube la versión porque cambian las posiciones por defecto de
 // los botones táctiles; los layouts viejos guardados se descartan.
